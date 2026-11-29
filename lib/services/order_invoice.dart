@@ -65,11 +65,13 @@ class OrderInvoice {
       final name = '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}'.trim();
       return height + 27 + (_estimatedLines(name, charsPerLine: 30) - 1) * 9;
     });
-    final contentHeight = 285 +
+    // Reserve explicit space for the QR block and receipt footer. The previous
+    // estimate could end the page immediately after the "SCAN TO PAY" heading.
+    final contentHeight = 520 +
         (_estimatedLines(customerName, charsPerLine: 30) - 1) * 10 +
         _estimatedLines(address, charsPerLine: 30) * 10 +
         itemHeight;
-    final pageHeight = contentHeight.clamp(430.0, 10000.0);
+    final pageHeight = contentHeight.clamp(560.0, 10000.0);
 
     pdf.addPage(
       pw.Page(
@@ -166,12 +168,23 @@ class OrderInvoice {
               ),
               pw.SizedBox(height: 5),
               pw.Center(
-                child: pw.BarcodeWidget(
-                  barcode: pw.Barcode.qrCode(),
-                  data: _upiPaymentUri(amount: total, orderNumber: orderNumber),
-                  width: 112,
-                  height: 112,
-                  drawText: false,
+                child: pw.Container(
+                  width: 148,
+                  height: 148,
+                  padding: const pw.EdgeInsets.all(8),
+                  decoration: pw.BoxDecoration(
+                    color: PdfColors.white,
+                    border: pw.Border.all(color: PdfColors.black, width: 0.8),
+                  ),
+                  child: pw.BarcodeWidget(
+                    barcode: pw.Barcode.qrCode(),
+                    data: _upiPaymentUri(amount: total, orderNumber: orderNumber),
+                    width: 132,
+                    height: 132,
+                    drawText: false,
+                    color: PdfColors.black,
+                    backgroundColor: PdfColors.white,
+                  ),
                 ),
               ),
               pw.SizedBox(height: 4),
