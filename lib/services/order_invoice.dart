@@ -7,6 +7,10 @@ import 'package:printing/printing.dart';
 
 class OrderInvoice {
   static const gstin = '29CUDPA7162G1ZO';
+  static const _upiId = 'smtraders12345qr@fbl';
+  static const _payeeName = 'SM TRADERS';
+  static const _paperWidth = 3 * 72.0;
+  static const _margin = 8.0;
 
   static String _money(num value) =>
       NumberFormat.currency(locale: 'en_IN', symbol: 'Rs. ', decimalDigits: 2)
@@ -23,139 +27,174 @@ class OrderInvoice {
           .where((part) => part != null && part.toString().trim().isNotEmpty)
           .join(', ');
 
+  static int _estimatedLines(String value, {int charsPerLine = 29}) {
+    if (value.isEmpty) return 1;
+    return (value.length / charsPerLine).ceil().clamp(1, 20);
+  }
+
+  static String _upiPaymentUri({
+    required double amount,
+    required String orderNumber,
+  }) {
+    final params = <String, String>{
+      'pa': _upiId,
+      'pn': _payeeName,
+      'am': amount.toStringAsFixed(2),
+      'cu': 'INR',
+      'tn': 'SM mart order $orderNumber',
+    };
+    return 'upi://pay?${params.entries.map((entry) => '${Uri.encodeQueryComponent(entry.key)}=${Uri.encodeQueryComponent(entry.value)}').join('&')}';
+  }
+
   static Future<Uint8List> build(Map<String, dynamic> order) async {
     final pdf = pw.Document();
     final items = List<Map<String, dynamic>>.from(order['order_items'] ?? const []);
     final createdAt = DateTime.tryParse(order['created_at']?.toString() ?? '');
     final orderNumber = order['order_number']?.toString() ?? order['id'].toString();
     final total = ((order['total_cents'] as num?) ?? 0) / 100;
-    final payment = order['payment_status'] == 'paid' ? 'Paid' : 'Cash on delivery';
+    final payment = order['payment_status'] == 'paid' ? 'Paid' : 'Not yet paid';
+    final customerName = order['customer_name']?.toString() ?? 'SM mart customer';
+    final address = _address(order);
+    final dateText = createdAt == null
+        ? 'Date unavailable'
+        : DateFormat('dd MMM yyyy, hh:mm a').format(createdAt.toLocal());
+
+    // A receipt roll has a fixed width and a content-dependent length.
+    // Estimate enough height for wrapped customer and product names.
+    final itemHeight = items.fold<double>(0, (height, item) {
+      final name = '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}'.trim();
+      return height + 27 + (_estimatedLines(name, charsPerLine: 30) - 1) * 9;
+    });
+    final contentHeight = 285 +
+        (_estimatedLines(customerName, charsPerLine: 30) - 1) * 10 +
+        _estimatedLines(address, charsPerLine: 30) * 10 +
+        itemHeight;
+    final pageHeight = contentHeight.clamp(430.0, 10000.0);
 
     pdf.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(32),
-        build: (context) => [
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text('SM mart',
-                      style: pw.TextStyle(
-                          fontSize: 24, fontWeight: pw.FontWeight.bold)),
-                  pw.SizedBox(height: 4),
-                  pw.Text('GSTIN: $gstin',
-                      style: const pw.TextStyle(fontSize: 10)),
-                ],
+      pw.Page(
+        pageFormat: PdfPageFormat(
+          _paperWidth,
+          pageHeight,
+          marginAll: _margin,
+        ),
+        build: (context) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Center(
+              child: pw.Text(
+                'SM mart',
+                style: pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold),
               ),
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.end,
-                children: [
-                  pw.Text('ORDER BILL',
-                      style: pw.TextStyle(
-                          fontSize: 16, fontWeight: pw.FontWeight.bold)),
-                  pw.Text('Order #$orderNumber'),
-                  pw.Text(createdAt == null
-                      ? 'Date unavailable'
-                      : DateFormat('dd MMM yyyy, hh:mm a').format(createdAt.toLocal())),
-                ],
-              ),
-            ],
-          ),
-          pw.SizedBox(height: 18),
-          pw.Divider(),
-          pw.Text('Bill to',
-              style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-          pw.SizedBox(height: 4),
-          pw.Text(order['customer_name']?.toString() ?? 'SM mart customer'),
-          if (_address(order).isNotEmpty) pw.Text(_address(order)),
-          pw.SizedBox(height: 16),
-          pw.Table(
-            border: pw.TableBorder.all(color: PdfColors.grey400, width: .5),
-            columnWidths: {
-              0: const pw.FlexColumnWidth(5),
-              1: const pw.FlexColumnWidth(1.2),
-              2: const pw.FlexColumnWidth(1.8),
-              3: const pw.FlexColumnWidth(2),
-            },
-            children: [
-              pw.TableRow(
-                decoration: const pw.BoxDecoration(color: PdfColors.grey200),
-                children: ['Item', 'Qty', 'Unit price', 'Amount']
-                    .map((label) => pw.Padding(
-                          padding: const pw.EdgeInsets.all(7),
-                          child: pw.Text(label,
-                              style: pw.TextStyle(
-                                  fontWeight: pw.FontWeight.bold, fontSize: 9)),
-                        ))
-                    .toList(),
-              ),
-              ...items.map((item) {
-                final quantity = (item['quantity'] as num?) ?? 0;
-                final unitPrice =
-                    ((item['unit_price_cents'] as num?) ?? 0) / 100;
-                return pw.TableRow(children: [
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(7),
-                    child: pw.Text(
-                        '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}',
-                        style: const pw.TextStyle(fontSize: 9)),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(7),
-                    child: pw.Text('$quantity',
-                        style: const pw.TextStyle(fontSize: 9)),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(7),
-                    child: pw.Text(_money(unitPrice),
-                        style: const pw.TextStyle(fontSize: 9)),
-                  ),
-                  pw.Padding(
-                    padding: const pw.EdgeInsets.all(7),
-                    child: pw.Text(_money(unitPrice * quantity),
-                        style: const pw.TextStyle(fontSize: 9)),
-                  ),
-                ]);
-              }),
-            ],
-          ),
-          pw.SizedBox(height: 14),
-          pw.Row(
-            mainAxisAlignment: pw.MainAxisAlignment.end,
-            children: [
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.end,
-                children: [
-                  pw.Text('Payment: $payment'),
-                  pw.SizedBox(height: 6),
-                  pw.Text('Grand total: ${_money(total)}',
-                      style: pw.TextStyle(
-                          fontSize: 16, fontWeight: pw.FontWeight.bold)),
-                ],
-              ),
-            ],
-          ),
-          pw.SizedBox(height: 18),
-          pw.Container(
-            padding: const pw.EdgeInsets.all(10),
-            decoration: pw.BoxDecoration(
-                border: pw.Border.all(color: PdfColors.grey400)),
-            child: pw.Text(
-              'Prices are GST-inclusive. This order receipt shows the recorded order total without adding tax again. A GST rate-wise tax breakup is not shown because GST rates and HSN details are not present in the order item records.',
-              style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey700),
             ),
-          ),
-          pw.SizedBox(height: 18),
-          pw.Center(
-            child: pw.Text('Thank you for shopping with SM mart!',
-                style: pw.TextStyle(
-                    fontSize: 10, fontWeight: pw.FontWeight.bold)),
-          ),
-        ],
+            pw.SizedBox(height: 2),
+            pw.Center(
+              child: pw.Text('GSTIN: $gstin',
+                  style: const pw.TextStyle(fontSize: 7.5)),
+            ),
+            pw.SizedBox(height: 7),
+            pw.Divider(color: PdfColors.black, thickness: .8),
+            pw.Center(
+              child: pw.Text('ORDER BILL',
+                  style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Text('Order: #$orderNumber', style: const pw.TextStyle(fontSize: 8)),
+            pw.Text(dateText, style: const pw.TextStyle(fontSize: 8)),
+            pw.SizedBox(height: 5),
+            pw.Text('CUSTOMER',
+                style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+            pw.Text(customerName, style: const pw.TextStyle(fontSize: 8)),
+            if (address.isNotEmpty)
+              pw.Text(address, style: const pw.TextStyle(fontSize: 7.5)),
+            pw.SizedBox(height: 7),
+            pw.Divider(color: PdfColors.grey700),
+            pw.Row(
+              children: [
+                pw.Expanded(
+                  child: pw.Text('ITEM',
+                      style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold)),
+                ),
+                pw.Text('AMOUNT',
+                    style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold)),
+              ],
+            ),
+            pw.Divider(color: PdfColors.grey700),
+            ...items.map((item) {
+              final quantity = (item['quantity'] as num?) ?? 0;
+              final unitPrice = ((item['unit_price_cents'] as num?) ?? 0) / 100;
+              final name =
+                  '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}'.trim();
+              return pw.Padding(
+                padding: const pw.EdgeInsets.only(bottom: 5),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                  children: [
+                    pw.Text(name, style: const pw.TextStyle(fontSize: 8)),
+                    pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Text('$quantity x ${_money(unitPrice)}',
+                            style: const pw.TextStyle(fontSize: 7.5)),
+                        pw.Text(_money(unitPrice * quantity),
+                            style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
+            pw.Divider(color: PdfColors.black, thickness: .8),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text('GRAND TOTAL',
+                    style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                pw.Text(_money(total),
+                    style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+              ],
+            ),
+            pw.SizedBox(height: 4),
+            pw.Text('Payment status: $payment',
+                style: const pw.TextStyle(fontSize: 7.5)),
+            pw.SizedBox(height: 9),
+            pw.Divider(color: PdfColors.grey700),
+            pw.Center(
+              child: pw.Text('SCAN TO PAY',
+                  style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+            ),
+            pw.SizedBox(height: 5),
+            pw.Center(
+              child: pw.BarcodeWidget(
+                barcode: pw.Barcode.qrCode(),
+                data: _upiPaymentUri(amount: total, orderNumber: orderNumber),
+                width: 112,
+                height: 112,
+                drawText: false,
+              ),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Center(
+              child: pw.Text('UPI: $_upiId',
+                  style: const pw.TextStyle(fontSize: 7)),
+            ),
+            pw.Center(
+              child: pw.Text('Payee: $_payeeName',
+                  style: const pw.TextStyle(fontSize: 7)),
+            ),
+            pw.SizedBox(height: 8),
+            pw.Center(
+              child: pw.Text('Prices are inclusive of GST.',
+                  style: const pw.TextStyle(fontSize: 7)),
+            ),
+            pw.SizedBox(height: 3),
+            pw.Center(
+              child: pw.Text('Thank you for shopping with SM mart!',
+                  textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+            ),
+          ],
+        ),
       ),
     );
     return pdf.save();
@@ -163,7 +202,11 @@ class OrderInvoice {
 
   static Future<void> printBill(Map<String, dynamic> order) async {
     final bytes = await build(order);
-    await Printing.layoutPdf(onLayout: (_) async => bytes);
+    await Printing.layoutPdf(
+      onLayout: (_) async => bytes,
+      name: 'SM-mart-bill-${order['order_number'] ?? 'order'}',
+      format: PdfPageFormat(_paperWidth, 1000),
+    );
   }
 
   static Future<void> shareBill(Map<String, dynamic> order) async {
