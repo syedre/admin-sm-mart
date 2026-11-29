@@ -319,7 +319,7 @@ class _OrdersPageState extends State<OrdersPage>{
     final uri = Uri.https(
       'www.google.com',
       hasCoordinates ? '/maps/dir/' : '/maps/search/',
-      {'api': '1', hasCoordinates ? 'destination' : 'query': destination},
+      {'api': '1', (hasCoordinates ? 'destination' : 'query'): destination},
     );
     await open(uri.toString());
   }
