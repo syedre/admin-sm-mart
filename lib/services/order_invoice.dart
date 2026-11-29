@@ -159,29 +159,35 @@ class OrderInvoice {
                 style: const pw.TextStyle(fontSize: 7.5)),
             pw.SizedBox(height: 9),
             pw.Divider(color: PdfColors.grey700),
-            pw.Center(
-              child: pw.Text('SCAN TO PAY',
-                  style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
-            ),
-            pw.SizedBox(height: 5),
-            pw.Center(
-              child: pw.BarcodeWidget(
-                barcode: pw.Barcode.qrCode(),
-                data: _upiPaymentUri(amount: total, orderNumber: orderNumber),
-                width: 112,
-                height: 112,
-                drawText: false,
+            if (order['payment_status'] != 'paid' && total > 0) ...[
+              pw.Center(
+                child: pw.Text('SCAN TO PAY',
+                    style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
               ),
-            ),
-            pw.SizedBox(height: 4),
-            pw.Center(
-              child: pw.Text('UPI: $_upiId',
-                  style: const pw.TextStyle(fontSize: 7)),
-            ),
-            pw.Center(
-              child: pw.Text('Payee: $_payeeName',
-                  style: const pw.TextStyle(fontSize: 7)),
-            ),
+              pw.SizedBox(height: 5),
+              pw.Center(
+                child: pw.BarcodeWidget(
+                  barcode: pw.Barcode.qrCode(),
+                  data: _upiPaymentUri(amount: total, orderNumber: orderNumber),
+                  width: 112,
+                  height: 112,
+                  drawText: false,
+                ),
+              ),
+              pw.SizedBox(height: 4),
+              pw.Center(
+                child: pw.Text('UPI: $_upiId',
+                    style: const pw.TextStyle(fontSize: 7)),
+              ),
+              pw.Center(
+                child: pw.Text('Payee: $_payeeName',
+                    style: const pw.TextStyle(fontSize: 7)),
+              ),
+            ] else
+              pw.Center(
+                child: pw.Text('PAYMENT RECEIVED',
+                    style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+              ),
             pw.SizedBox(height: 8),
             pw.Center(
               child: pw.Text('Prices are inclusive of GST.',
@@ -205,7 +211,6 @@ class OrderInvoice {
     await Printing.layoutPdf(
       onLayout: (_) async => bytes,
       name: 'SM-mart-bill-${order['order_number'] ?? 'order'}',
-      format: PdfPageFormat(_paperWidth, 1000),
     );
   }
 
