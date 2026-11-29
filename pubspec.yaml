@@ -22,6 +22,11 @@ dependencies:
   firebase_messaging: ^16.0.3
   flutter_local_notifications: ^19.4.2
 
+dependency_overrides:
+  # image 4.11.0 calls ZLibDecoder.decodeLazy, which is unavailable in
+  # archive 4.0.9. image 4.11.1 corrected its archive constraint.
+  image: ^4.11.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
