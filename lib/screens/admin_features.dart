@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/order_invoice.dart';
+
 final db = Supabase.instance.client;
 const green = Color(0xFF246B45);
 const muted = Color(0xFF68736B);
@@ -281,7 +283,62 @@ class _OrdersPageState extends State<OrdersPage>{
       if (mounted) setState(() => updatingOrderIds.remove(orderId));
     }
   }
-  Future<void> open(String u)async{final uri=Uri.tryParse(u);if(uri!=null)await launchUrl(uri,mode:LaunchMode.externalApplication);}
+  Future<void> open(String u) async {
+    final uri = Uri.tryParse(u);
+    if (uri == null) {
+      toast(context, 'This link is not valid.', error: true);
+      return;
+    }
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      toast(context, 'Could not open the Maps app. Please try again.', error: true);
+    }
+  }
+
+  Future<void> openMap(Map<String, dynamic> order) async {
+    final latitude = double.tryParse(order['latitude']?.toString().trim() ?? '');
+    final longitude = double.tryParse(order['longitude']?.toString().trim() ?? '');
+    final hasCoordinates = latitude != null &&
+        longitude != null &&
+        latitude.isFinite &&
+        longitude.isFinite &&
+        latitude >= -90 &&
+        latitude <= 90 &&
+        longitude >= -180 &&
+        longitude <= 180;
+
+    final destination = hasCoordinates
+        ? '${latitude.toString()},${longitude.toString()}'
+        : addr(order).trim();
+    if (destination.isEmpty) {
+      toast(context, 'This order has no usable delivery coordinates or address.',
+          error: true);
+      return;
+    }
+
+    final uri = Uri.https(
+      'www.google.com',
+      hasCoordinates ? '/maps/dir/' : '/maps/search/',
+      {'api': '1', hasCoordinates ? 'destination' : 'query': destination},
+    );
+    await open(uri.toString());
+  }
+
+  Future<void> printBill(Map<String, dynamic> order) async {
+    try {
+      await OrderInvoice.printBill(order);
+    } catch (e) {
+      if (mounted) toast(context, 'Unable to print bill: ${messageOf(e)}', error: true);
+    }
+  }
+
+  Future<void> shareBill(Map<String, dynamic> order) async {
+    try {
+      await OrderInvoice.shareBill(order);
+    } catch (e) {
+      if (mounted) toast(context, 'Unable to share bill: ${messageOf(e)}', error: true);
+    }
+  }
   String addr(Map<String,dynamic> o)=>[o['address_line'],o['apartment'],o['landmark']==null?null:'near ${o['landmark']}',o['city'],o['state'],o['postal_code']].where((x)=>x!=null&&x.toString().isNotEmpty).join(', ');
   @override Widget build(BuildContext context){
     final q=search.trim().replaceFirst('#','').replaceAll(RegExp(r'\s+'),'');
@@ -370,11 +427,29 @@ class _OrdersPageState extends State<OrdersPage>{
             Align(alignment:Alignment.centerLeft,child:Text('Delivery date: ${o['delivery_date']??'Not set'}',style:const TextStyle(color:green,fontSize:12,fontWeight:FontWeight.w700))),
             const Divider(height:18),
             Row(children:[const Icon(Icons.person_outline,size:17,color:muted),const SizedBox(width:7),Expanded(child:Text(phone??'Customer phone unavailable',style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600))),if(phone!=null)IconButton(visualDensity:VisualDensity.compact,tooltip:'Call customer',onPressed:()=>open('tel:$phone'),icon:const Icon(Icons.call_outlined,color:green))]),
-            Row(crossAxisAlignment:CrossAxisAlignment.start,children:[const Icon(Icons.location_on_outlined,size:17,color:muted),const SizedBox(width:7),Expanded(child:Text('${o['address_label']??'Delivery address'} · $address',style:const TextStyle(fontSize:12,height:1.35))),IconButton(visualDensity:VisualDensity.compact,tooltip:'Open in Maps',onPressed:()=>open(map),icon:const Icon(Icons.map_outlined,color:green))]),
+            Row(crossAxisAlignment:CrossAxisAlignment.start,children:[const Icon(Icons.location_on_outlined,size:17,color:muted),const SizedBox(width:7),Expanded(child:Text('${o['address_label']??'Delivery address'} · $address',style:const TextStyle(fontSize:12,height:1.35))),IconButton(visualDensity:VisualDensity.compact,tooltip:'Open in Maps',onPressed:()=>openMap(o),icon:const Icon(Icons.map_outlined,color:green))]),
             const Divider(height:18),
             ...items.map((i)=>Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[Expanded(child:Text('${i['quantity']} × ${i['product_name']} ${i['product_unit']}',style:const TextStyle(fontSize:12))),Text(orderMoney(((i['unit_price_cents'] as num?)??0)*((i['quantity'] as num?)??0)),style:const TextStyle(fontSize:12,fontWeight:FontWeight.w600))]))),
             const Divider(height:18),
             Row(children:[Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(o['payment_status']=='paid'?'Paid':'Cash on delivery',style:const TextStyle(fontSize:12,fontWeight:FontWeight.w700)),const Text('Payment',style:TextStyle(fontSize:10,color:muted))])),Text(amount,style:const TextStyle(fontSize:18,fontWeight:FontWeight.w900))]),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => printBill(o),
+                  icon: const Icon(Icons.print_outlined, size: 18),
+                  label: const Text('Print bill'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: () => shareBill(o),
+                  icon: const Icon(Icons.share_outlined, size: 18),
+                  label: const Text('Share bill'),
+                ),
+              ),
+            ]),
             if(next.containsKey(status))Padding(padding:const EdgeInsets.only(top:12),child:SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:updatingOrderIds.contains(o['id'])?null:()=>change(o),icon:updatingOrderIds.contains(o['id'])?const SizedBox(width:18,height:18,child:CircularProgressIndicator(strokeWidth:2)):Icon(status=='placed'?Icons.check_rounded:status=='confirmed'?Icons.soup_kitchen_outlined:status=='preparing'?Icons.local_shipping_outlined:Icons.done_all_rounded),label:Text(updatingOrderIds.contains(o['id'])?'Updating…':status=='placed'?'Confirm order':status=='confirmed'?'Start preparing':status=='preparing'?'Mark out for delivery':'Mark delivered')))),
           ],
         ));
