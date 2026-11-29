@@ -59,7 +59,7 @@ class AdminPushNotifications {
     const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
     const iosSettings = DarwinInitializationSettings();
     await _local.initialize(
-      const InitializationSettings(
+      settings: const InitializationSettings(
         android: androidSettings,
         iOS: iosSettings,
       ),
@@ -227,10 +227,10 @@ class AdminPushNotifications {
     final title = notification?.title ?? 'New customer order';
     final body = notification?.body ?? 'A customer has placed a new order.';
     await _local.show(
-      message.hashCode,
-      title,
-      body,
-      const NotificationDetails(
+      id: message.hashCode,
+      title: title,
+      body: body,
+      notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           _channelId,
           'New customer orders',
