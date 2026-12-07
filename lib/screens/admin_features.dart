@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -296,8 +298,14 @@ class _OrdersPageState extends State<OrdersPage>{
   }
 
   Future<void> openMap(Map<String, dynamic> order) async {
-    final latitude = double.tryParse(order['latitude']?.toString().trim() ?? '');
-    final longitude = double.tryParse(order['longitude']?.toString().trim() ?? '');
+    // Use the customer's saved delivery coordinates as the destination.
+    // Do not use the admin device's current location as the destination.
+    final latitude = double.tryParse(
+      order['latitude']?.toString().trim() ?? '',
+    );
+    final longitude = double.tryParse(
+      order['longitude']?.toString().trim() ?? '',
+    );
     final hasCoordinates = latitude != null &&
         longitude != null &&
         latitude.isFinite &&
@@ -307,21 +315,69 @@ class _OrdersPageState extends State<OrdersPage>{
         longitude >= -180 &&
         longitude <= 180;
 
-    final destination = hasCoordinates
-        ? '${latitude.toString()},${longitude.toString()}'
-        : addr(order).trim();
-    if (destination.isEmpty) {
-      toast(context, 'This order has no usable delivery coordinates or address.',
-          error: true);
+    final address = addr(order).trim();
+    if (!hasCoordinates && address.isEmpty) {
+      toast(
+        context,
+        'This order has no valid customer coordinates or delivery address.',
+        error: true,
+      );
       return;
     }
 
-    final uri = Uri.https(
+    // Build a Google Maps directions URL with an explicit destination.
+    // Coordinates take priority over the text address whenever available.
+    final destination = hasCoordinates
+        ? '${latitude.toStringAsFixed(7)},${longitude.toStringAsFixed(7)}'
+        : address;
+    final webUri = Uri.https(
       'www.google.com',
-      hasCoordinates ? '/maps/dir/' : '/maps/search/',
-      {'api': '1', (hasCoordinates ? 'destination' : 'query'): destination},
+      '/maps/dir/',
+      {
+        'api': '1',
+        'destination': destination,
+        'travelmode': 'driving',
+      },
     );
-    await open(uri.toString());
+
+    // Prefer the native Google Maps app. If it is not installed or the
+    // platform rejects its URL scheme, fall back to the universal web URL.
+    final nativeUri = hasCoordinates
+        ? (Platform.isIOS
+            ? Uri.parse(
+                'comgooglemaps://?daddr=${Uri.encodeQueryComponent(destination)}&directionsmode=driving',
+              )
+            : Platform.isAndroid
+                ? Uri.parse(
+                    'google.navigation:q=${Uri.encodeQueryComponent(destination)}&mode=d',
+                  )
+                : null)
+        : null;
+
+    if (nativeUri != null) {
+      try {
+        final openedNative = await launchUrl(
+          nativeUri,
+          mode: LaunchMode.externalApplication,
+        );
+        if (openedNative) return;
+      } catch (_) {
+        // Continue to the universal Google Maps URL below.
+      }
+    }
+
+    try {
+      final openedWeb = await launchUrl(
+        webUri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!openedWeb && mounted) {
+        toast(context, 'Could not open Google Maps. Please try again.',
+            error: true);
+      }
+    } catch (e) {
+      if (mounted) toast(context, 'Could not open Google Maps: $e', error: true);
+    }
   }
 
   Future<void> printBill(Map<String, dynamic> order) async {
