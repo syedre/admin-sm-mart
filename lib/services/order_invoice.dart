@@ -32,14 +32,10 @@ class OrderInvoice {
     return (value.length / charsPerLine).ceil().clamp(1, 20);
   }
 
-  static String _upiPaymentUri({
-    required double amount,
-    required String orderNumber,
-  }) {
+  static String _upiPaymentUri({required String orderNumber}) {
     final params = <String, String>{
       'pa': _upiId,
       'pn': _payeeName,
-      'am': amount.toStringAsFixed(2),
       'cu': 'INR',
       'tn': 'SM mart order $orderNumber',
     };
@@ -178,7 +174,7 @@ class OrderInvoice {
                   ),
                   child: pw.BarcodeWidget(
                     barcode: pw.Barcode.qrCode(),
-                    data: _upiPaymentUri(amount: total, orderNumber: orderNumber),
+                    data: _upiPaymentUri(orderNumber: orderNumber),
                     width: 132,
                     height: 132,
                     drawText: false,
