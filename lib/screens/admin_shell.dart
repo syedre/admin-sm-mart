@@ -6,6 +6,7 @@ import '../app.dart';
 import 'admin_features.dart';
 import 'mobile_delivery_page.dart';
 import 'theme_settings_page.dart';
+import 'users_page.dart';
 import '../services/admin_push_notifications.dart';
 
 class AdminShell extends StatefulWidget {
@@ -61,6 +62,11 @@ class _AdminShellState extends State<AdminShell> {
         ]),
         actions: [
           IconButton(tooltip: 'Refresh', onPressed: () => setState(() => _ordersRefreshKey++), icon: const Icon(Icons.refresh)),
+          IconButton(
+            tooltip: 'Authenticated users',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UsersPage())),
+            icon: const Icon(Icons.people_alt_outlined),
+          ),
           IconButton(
             tooltip: 'Customer app theme',
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ThemeSettingsPage())),
