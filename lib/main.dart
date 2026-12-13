@@ -13,7 +13,7 @@ Future<void> main() async {
   var configured = false;
 
   try {
-    await dotenv.load(fileName: 'env');
+    await dotenv.load(fileName: '.env');
     final supabaseUrl = dotenv.env['SUPABASE_URL']?.trim() ?? '';
     final supabaseKey =
         dotenv.env['SUPABASE_PUBLISHABLE_KEY']?.trim() ?? '';

@@ -34,5 +34,5 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - env
+    - .env
     - assets/fonts/NotoSansKannada.ttf.base64
