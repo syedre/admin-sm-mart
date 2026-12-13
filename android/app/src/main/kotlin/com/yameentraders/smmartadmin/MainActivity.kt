@@ -1,4 +1,4 @@
-package com.example.sm_mart_admin
+package com.yameentraders.smmartadmin
 
 import io.flutter.embedding.android.FlutterActivity
 
