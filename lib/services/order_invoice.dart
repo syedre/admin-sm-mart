@@ -51,7 +51,8 @@ class OrderInvoice {
     final fontBase64 = await rootBundle.loadString(
       'assets/fonts/NotoSansKannada.ttf.base64',
     );
-    final fontBytes = base64Decode(fontBase64);
+    // The bundled Base64 font is line-wrapped; strip whitespace before decoding.
+    final fontBytes = base64Decode(fontBase64.replaceAll(RegExp(r'\s'), ''));
     final kannadaFont = pw.Font.ttf(ByteData.sublistView(fontBytes));
 
     final pdf = pw.Document();
