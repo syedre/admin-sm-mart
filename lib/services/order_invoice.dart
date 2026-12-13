@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
 
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
@@ -43,6 +46,14 @@ class OrderInvoice {
   }
 
   static Future<Uint8List> build(Map<String, dynamic> order) async {
+    // Embed Noto Sans Kannada in the PDF so Kannada product names render
+    // consistently on Android, iOS, and printers without Kannada code pages.
+    final fontBase64 = await rootBundle.loadString(
+      'assets/fonts/NotoSansKannada.ttf.base64',
+    );
+    final fontBytes = base64Decode(fontBase64);
+    final kannadaFont = pw.Font.ttf(ByteData.sublistView(fontBytes));
+
     final pdf = pw.Document();
     final items = List<Map<String, dynamic>>.from(order['order_items'] ?? const []);
     final createdAt = DateTime.tryParse(order['created_at']?.toString() ?? '');
@@ -128,7 +139,7 @@ class OrderInvoice {
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                   children: [
-                    pw.Text(name, style: const pw.TextStyle(fontSize: 8)),
+                    pw.Text(name, style: pw.TextStyle(font: kannadaFont, fontSize: 8)),
                     pw.Row(
                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                       children: [
