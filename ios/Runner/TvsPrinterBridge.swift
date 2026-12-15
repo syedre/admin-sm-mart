@@ -9,6 +9,7 @@ final class TvsPrinterBridge: NSObject, FlutterStreamHandler {
     private var methodChannel: FlutterMethodChannel?
     private var eventChannel: FlutterEventChannel?
     private var eventSink: FlutterEventSink?
+    private var discoveredPrinters: [String: PTPrinter] = [:]
 
     private override init() {
         super.init()
@@ -44,6 +45,20 @@ final class TvsPrinterBridge: NSObject, FlutterStreamHandler {
                 self.stopScanning()
                 result(true)
 
+            case "connectPrinter":
+                guard
+                    let arguments = call.arguments as? [String: Any],
+                    let printerId = arguments["id"] as? String
+                else {
+                    result(FlutterError(
+                        code: "INVALID_ARGUMENT",
+                        message: "A discovered printer id is required",
+                        details: nil
+                    ))
+                    return
+                }
+                self.connectPrinter(id: printerId, result: result)
+
             default:
                 result(FlutterMethodNotImplemented)
             }
@@ -52,67 +67,100 @@ final class TvsPrinterBridge: NSObject, FlutterStreamHandler {
         eventChannel?.setStreamHandler(self)
     }
 
+    private func emit(_ event: [String: Any]) {
+        DispatchQueue.main.async {
+            self.eventSink?(event)
+        }
+    }
+
     private func startScanning() {
         guard let dispatcher = PTDispatcher.share() else {
-            DispatchQueue.main.async {
-                self.eventSink?([
-                    "event": "scanError",
-                    "message": "Printer SDK dispatcher unavailable"
-                ])
-            }
+            emit([
+                "event": "scanError",
+                "message": "Printer SDK dispatcher unavailable"
+            ])
             return
         }
 
         dispatcher.whenFindAllBluetooth { [weak self] printers in
             guard let self = self else { return }
 
-            let printerList: [[String: Any]] = (printers ?? []).compactMap  { value in
+            let printerList: [[String: Any]] = (printers ?? []).compactMap { value in
                 guard let printer = value as? PTPrinter else {
                     return nil
                 }
 
-                var item: [String: Any] = [:]
+                let printerId = printer.peripheral?.identifier.uuidString
+                    ?? printer.uuid
+                    ?? printer.mac
+                    ?? UUID().uuidString
+
+                self.discoveredPrinters[printerId] = printer
+
+                var item: [String: Any] = ["id": printerId]
 
                 if let name = printer.name {
                     item["name"] = name
                 }
-
                 if let uuid = printer.uuid {
                     item["uuid"] = uuid
                 }
-
                 if let rssi = printer.rssi {
                     item["rssi"] = rssi
                 }
-
                 if let mac = printer.mac {
                     item["mac"] = mac
-                }
-
-                if let peripheralId = printer.peripheral?.identifier.uuidString {
-                    item["peripheralId"] = peripheralId
                 }
 
                 return item
             }
 
-            DispatchQueue.main.async {
-                self.eventSink?([
-                    "event": "printersFound",
-                    "printers": printerList
-                ])
-            }
+            self.emit([
+                "event": "printersFound",
+                "printers": printerList
+            ])
         }
 
         dispatcher.scanBluetooth()
     }
 
     private func stopScanning() {
-        guard let dispatcher = PTDispatcher.share() else {
+        PTDispatcher.share()?.stopScanBluetooth()
+    }
+
+    private func connectPrinter(id: String, result: @escaping FlutterResult) {
+        guard
+            let dispatcher = PTDispatcher.share(),
+            let printer = discoveredPrinters[id]
+        else {
+            result(FlutterError(
+                code: "PRINTER_NOT_FOUND",
+                message: "Scan again and select a printer from the discovered list.",
+                details: nil
+            ))
             return
         }
 
-        dispatcher.stopScanBluetooth()
+        dispatcher.whenConnectSuccess { [weak self] in
+            self?.emit([
+                "event": "connectionState",
+                "state": "connected",
+                "printerId": id,
+                "name": printer.name ?? "TVS printer"
+            ])
+        }
+
+        dispatcher.whenConnectFailureWithErrorBlock { [weak self] error in
+            self?.emit([
+                "event": "connectionState",
+                "state": "failed",
+                "printerId": id,
+                "message": "Printer connection failed (SDK error \(error.rawValue))."
+            ])
+        }
+
+        dispatcher.connectPrinter(printer)
+        result(true)
     }
 
     func onListen(
