@@ -232,6 +232,7 @@ final class TvsPrinterBridge: NSObject, FlutterStreamHandler {
             mode: .binary,
             compress: .none
         )
+        command.setPartialCut1()
 
         let data = command.getCommandData()
 
