@@ -1,5 +1,6 @@
 import Foundation
 import Flutter
+import UIKit
 import PrinterSDK
 
 final class TvsPrinterBridge: NSObject, FlutterStreamHandler {
@@ -58,6 +59,17 @@ final class TvsPrinterBridge: NSObject, FlutterStreamHandler {
                     return
                 }
                 self.connectPrinter(id: printerId, result: result)
+
+            case "printReceipt":
+                guard let imageBytes = call.arguments as? FlutterStandardTypedData else {
+                    result(FlutterError(
+                        code: "INVALID_ARGUMENT",
+                        message: "Receipt image data is missing.",
+                        details: nil
+                    ))
+                    return
+                }
+                self.printReceipt(imageBytes: imageBytes, result: result)
 
             default:
                 result(FlutterMethodNotImplemented)
@@ -161,6 +173,68 @@ final class TvsPrinterBridge: NSObject, FlutterStreamHandler {
 
         dispatcher.connect(printer)
         result(true)
+    }
+
+    private func printReceipt(
+        imageBytes: FlutterStandardTypedData,
+        result: @escaping FlutterResult
+    ) {
+        guard let dispatcher = PTDispatcher.share(),
+              dispatcher.printerConnected != nil else {
+            result(FlutterError(
+                code: "PRINTER_NOT_CONNECTED",
+                message: "Connect the TVS printer before printing.",
+                details: nil
+            ))
+            return
+        }
+
+        guard let image = UIImage(data: imageBytes.data),
+              let cgImage = image.cgImage else {
+            result(FlutterError(
+                code: "INVALID_IMAGE",
+                message: "Unable to decode receipt image.",
+                details: nil
+            ))
+            return
+        }
+
+        let command = PTCommandESC()
+        command.initializePrinter()
+        command.setJustification(0)
+        command.appendRasterImage(
+            cgImage,
+            mode: PTBitmapModeBinary,
+            compress: PTBitmapCompressModeNone
+        )
+
+        let data = command.getCommandData()
+
+        let completionLock = NSLock()
+        var didComplete = false
+        let finish: (Any?) -> Void = { value in
+            completionLock.lock()
+            defer { completionLock.unlock() }
+            guard !didComplete else { return }
+            didComplete = true
+            DispatchQueue.main.async {
+                result(value)
+            }
+        }
+
+        dispatcher.whenSendSuccess { _ in
+            finish(true)
+        }
+
+        dispatcher.whenSendFailure {
+            finish(FlutterError(
+                code: "PRINT_FAILED",
+                message: "TVS printer failed to print the receipt.",
+                details: nil
+            ))
+        }
+
+        dispatcher.sendData(data)
     }
 
     func onListen(
