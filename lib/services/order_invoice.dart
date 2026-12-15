@@ -77,7 +77,7 @@ class OrderInvoice {
       return height + 27 + (_estimatedLines(name, charsPerLine: 22) - 1) * 10;
     });
     final hasUpiQr = order['payment_status'] != 'paid' && total > 0;
-    final baseHeight = hasUpiQr ? 434.0 : 274.0;
+    final baseHeight = hasUpiQr ? 398.0 : 274.0;
     final contentHeight = baseHeight +
         (_estimatedLines(customerName, charsPerLine: 26) - 1) * 10 +
         _estimatedLines(address, charsPerLine: 24) * 10 +
@@ -181,9 +181,9 @@ class OrderInvoice {
               pw.SizedBox(height: 5),
               pw.Center(
                 child: pw.Container(
-                  width: 148,
-                  height: 148,
-                  padding: const pw.EdgeInsets.all(8),
+                  width: 112,
+                  height: 112,
+                  padding: const pw.EdgeInsets.all(6),
                   decoration: pw.BoxDecoration(
                     color: PdfColors.white,
                     border: pw.Border.all(color: PdfColors.black, width: 0.8),
@@ -191,8 +191,8 @@ class OrderInvoice {
                   child: pw.BarcodeWidget(
                     barcode: pw.Barcode.qrCode(),
                     data: _upiPaymentUri(orderNumber: orderNumber),
-                    width: 132,
-                    height: 132,
+                    width: 100,
+                    height: 100,
                     drawText: false,
                     color: PdfColors.black,
                     backgroundColor: PdfColors.white,
