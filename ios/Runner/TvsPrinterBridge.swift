@@ -234,7 +234,7 @@ final class TvsPrinterBridge: NSObject, FlutterStreamHandler {
         )
         // Feed two additional printer lines after the complete receipt image,
         // then cut so the thank-you footer clears the print head before cutting.
-        command.printAndFeedLines(2)
+        command.printAndFeedLines(1)
         command.setPartialCut1()
 
         let data = command.getCommandData()
