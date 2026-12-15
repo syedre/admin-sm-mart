@@ -82,7 +82,7 @@ class OrderInvoice {
         (_estimatedLines(customerName, charsPerLine: 26) - 1) * 10 +
         _estimatedLines(address, charsPerLine: 24) * 10 +
         itemHeight +
-        36; // Footer clearance for the final thank-you line and cutter feed.
+        72; // Conservative clearance so wrapped receipt content cannot clip the footer.
     final pageHeight = contentHeight.clamp(240.0, 10000.0);
 
     pdf.addPage(
