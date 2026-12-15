@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart';
 
 class TvsPrinterDevice {
@@ -54,5 +56,9 @@ class TvsPrinterService {
       'connectPrinter',
       <String, dynamic>{'id': printerId},
     );
+  }
+
+  static Future<void> printReceipt(Uint8List imageBytes) async {
+    await _methods.invokeMethod<bool>('printReceipt', imageBytes);
   }
 }
