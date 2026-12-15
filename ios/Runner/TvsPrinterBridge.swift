@@ -189,11 +189,36 @@ final class TvsPrinterBridge: NSObject, FlutterStreamHandler {
             return
         }
 
-        guard let image = UIImage(data: imageBytes.data),
-              let cgImage = image.cgImage else {
+        guard let image = UIImage(data: imageBytes.data) else {
             result(FlutterError(
                 code: "INVALID_IMAGE",
                 message: "Unable to decode receipt image.",
+                details: nil
+            ))
+            return
+        }
+
+        // PDF raster output can contain transparent pixels. The TVS SDK's
+        // binary raster encoder may interpret those pixels as black. Flatten
+        // the complete receipt onto an opaque white RGB bitmap before handing
+        // it to the SDK so text, dividers, and the QR code all print normally.
+        let rendererFormat = UIGraphicsImageRendererFormat()
+        rendererFormat.opaque = true
+        rendererFormat.scale = 1
+        let renderer = UIGraphicsImageRenderer(
+            size: image.size,
+            format: rendererFormat
+        )
+        let flattenedImage = renderer.image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: image.size))
+            image.draw(in: CGRect(origin: .zero, size: image.size))
+        }
+
+        guard let cgImage = flattenedImage.cgImage else {
+            result(FlutterError(
+                code: "INVALID_IMAGE",
+                message: "Unable to prepare receipt image for printing.",
                 details: nil
             ))
             return
