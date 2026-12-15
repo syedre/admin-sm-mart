@@ -69,19 +69,19 @@ class OrderInvoice {
         ? 'Date unavailable'
         : DateFormat('dd MMM yyyy, hh:mm a').format(createdAt.toLocal());
 
-    // A receipt roll has a fixed width and a content-dependent length.
-    // Estimate enough height for wrapped customer and product names.
+    // Keep the roll length close to the actual content. Unpaid receipts need
+    // extra room for the QR block; paid receipts do not, so avoid reserving it.
     final itemHeight = items.fold<double>(0, (height, item) {
       final name = '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}'.trim();
       return height + 27 + (_estimatedLines(name, charsPerLine: 30) - 1) * 9;
     });
-    // Reserve explicit space for the QR block and receipt footer. The previous
-    // estimate could end the page immediately after the "SCAN TO PAY" heading.
-    final contentHeight = 520 +
+    final hasUpiQr = order['payment_status'] != 'paid' && total > 0;
+    final baseHeight = hasUpiQr ? 410.0 : 250.0;
+    final contentHeight = baseHeight +
         (_estimatedLines(customerName, charsPerLine: 30) - 1) * 10 +
         _estimatedLines(address, charsPerLine: 30) * 10 +
         itemHeight;
-    final pageHeight = contentHeight.clamp(560.0, 10000.0);
+    final pageHeight = contentHeight.clamp(240.0, 10000.0);
 
     pdf.addPage(
       pw.Page(
