@@ -65,8 +65,13 @@ begin
    if not found or v_product.is_active is distinct from true then raise exception 'A selected product is unavailable.'; end if;
    if v_product.inventory_quantity is not null then
      if v_product.inventory_quantity < v_item.quantity then raise exception 'Insufficient stock for %.',v_product.name; end if;
-   elsif v_product.stock_quantity < v_item.quantity then
-     raise exception 'Insufficient stock for %.',v_product.name;
+   else
+     if v_item.quantity <> trunc(v_item.quantity) then
+       raise exception 'This product only tracks whole-unit stock. Enter a whole quantity for %.',v_product.name;
+     end if;
+     if v_product.stock_quantity < v_item.quantity then
+       raise exception 'Insufficient stock for %.',v_product.name;
+     end if;
    end if;
    v_line := round(v_item.quantity * v_item.unit_price,2);
    v_total := v_total + v_line;
