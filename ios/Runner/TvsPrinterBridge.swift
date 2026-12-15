@@ -204,8 +204,8 @@ final class TvsPrinterBridge: NSObject, FlutterStreamHandler {
         command.setJustification(0)
         command.appendRasterImage(
             cgImage,
-            mode: PTBitmapModeBinary,
-            compress: PTBitmapCompressModeNone
+            mode: .binary,
+            compress: .none
         )
 
         let data = command.getCommandData()
