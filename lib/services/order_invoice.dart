@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:sm_mart_admin/services/tvs_printer_service.dart';
 
 class OrderInvoice {
   static const gstin = '29CUDPA7162G1ZO';
@@ -229,6 +231,26 @@ class OrderInvoice {
 
   static Future<void> printBill(Map<String, dynamic> order) async {
     final bytes = await build(order);
+
+    if (Platform.isIOS) {
+      // The invoice is generated as one variable-height PDF page. Rasterize
+      // it at 192 dpi so the 3-inch page width becomes 576 printer dots.
+      final rasters = await Printing.raster(
+        bytes,
+        pages: const [0],
+        dpi: 192,
+      ).toList();
+
+      if (rasters.isEmpty) {
+        throw Exception('Unable to render the receipt for TVS printing.');
+      }
+
+      final imageBytes = await rasters.first.toPng();
+      await TvsPrinterService.printReceipt(imageBytes);
+      return;
+    }
+
+    // Preserve the existing system print flow on Android and other platforms.
     await Printing.layoutPdf(
       onLayout: (_) async => bytes,
       name: 'SM-mart-bill-${order['order_number'] ?? 'order'}',
