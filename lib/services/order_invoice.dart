@@ -73,16 +73,16 @@ class OrderInvoice {
     // extra room for the QR block; paid receipts do not, so avoid reserving it.
     final itemHeight = items.fold<double>(0, (height, item) {
       final name = '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}'.trim();
-      return height + 27 + (_estimatedLines(name, charsPerLine: 30) - 1) * 9;
+      // Kannada and long product names can wrap earlier than English text.
+      return height + 27 + (_estimatedLines(name, charsPerLine: 22) - 1) * 10;
     });
     final hasUpiQr = order['payment_status'] != 'paid' && total > 0;
-    // Leave roughly two extra text lines at the bottom so the final
-    // payment/footer text is fully printed before the cutter runs.
     final baseHeight = hasUpiQr ? 434.0 : 274.0;
     final contentHeight = baseHeight +
-        (_estimatedLines(customerName, charsPerLine: 30) - 1) * 10 +
-        _estimatedLines(address, charsPerLine: 30) * 10 +
-        itemHeight;
+        (_estimatedLines(customerName, charsPerLine: 26) - 1) * 10 +
+        _estimatedLines(address, charsPerLine: 24) * 10 +
+        itemHeight +
+        36; // Footer clearance for the final thank-you line and cutter feed.
     final pageHeight = contentHeight.clamp(240.0, 10000.0);
 
     pdf.addPage(
