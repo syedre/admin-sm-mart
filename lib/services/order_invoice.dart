@@ -76,7 +76,9 @@ class OrderInvoice {
       return height + 27 + (_estimatedLines(name, charsPerLine: 30) - 1) * 9;
     });
     final hasUpiQr = order['payment_status'] != 'paid' && total > 0;
-    final baseHeight = hasUpiQr ? 410.0 : 250.0;
+    // Leave roughly two extra text lines at the bottom so the final
+    // payment/footer text is fully printed before the cutter runs.
+    final baseHeight = hasUpiQr ? 434.0 : 274.0;
     final contentHeight = baseHeight +
         (_estimatedLines(customerName, charsPerLine: 30) - 1) * 10 +
         _estimatedLines(address, charsPerLine: 30) * 10 +
