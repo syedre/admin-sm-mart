@@ -234,7 +234,8 @@ final class TvsPrinterBridge: NSObject, FlutterStreamHandler {
             ))
         }
 
-        dispatcher.sendData(data)
+        // The SDK's Objective-C sendData: selector is imported into Swift as send(_:).
+        dispatcher.send(data)
     }
 
     func onListen(
