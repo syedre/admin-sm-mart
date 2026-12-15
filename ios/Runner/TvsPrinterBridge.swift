@@ -159,7 +159,7 @@ final class TvsPrinterBridge: NSObject, FlutterStreamHandler {
             ])
         }
 
-        dispatcher.connectPrinter(printer)
+        dispatcher.connect(printer)
         result(true)
     }
 
