@@ -400,7 +400,10 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
               initialValue: line.quantity.toString(),
               decoration: const InputDecoration(labelText: 'Qty', isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 9, vertical: 8)),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              onTapOutside: (_) => FocusScope.of(context).unfocus(),
+              textInputAction: TextInputAction.done,
+              onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+              onEditingComplete: () => FocusManager.instance.primaryFocus?.unfocus(),
+              onFieldSubmitted: (_) => FocusManager.instance.primaryFocus?.unfocus(),
               onChanged: (value) {
                 final quantity = double.tryParse(value);
                 if (quantity != null && quantity > 0 && quantity.isFinite) {
@@ -414,7 +417,10 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
               controller: line.priceController,
               decoration: const InputDecoration(labelText: 'Rate ₹', isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 9, vertical: 8)),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              onTapOutside: (_) => FocusScope.of(context).unfocus(),
+              textInputAction: TextInputAction.done,
+              onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+              onEditingComplete: () => FocusManager.instance.primaryFocus?.unfocus(),
+              onSubmitted: (_) => FocusManager.instance.primaryFocus?.unfocus(),
               onChanged: (_) => _refreshUi(),
             ))),
           ]),
