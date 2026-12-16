@@ -37,8 +37,14 @@ class TvsPrinterService {
   }
 
   static Future<void> ensureConnected(BuildContext context) async {
-    if (await isConnected()) return;
+    debugPrint('[TVS] Checking native printer connection...');
+    final connected = await isConnected();
+    debugPrint('[TVS] Native connection state: $connected');
+    if (connected) return;
+
+    debugPrint('[TVS] Loading Android paired Bluetooth devices...');
     final devices = await getPairedDevices();
+    debugPrint('[TVS] Paired Bluetooth devices found: ${devices.length}');
     if (devices.isEmpty) {
       await showDialog<void>(
         context: context,
@@ -95,7 +101,9 @@ class TvsPrinterService {
     if (selectedAddress == null || selectedAddress.isEmpty) {
       throw PlatformException(code: 'PRINTER_SELECTION_CANCELLED', message: 'Printer selection was cancelled.');
     }
+    debugPrint('[TVS] Connecting to selected printer: $selectedAddress');
     await connectPrinter(selectedAddress);
+    debugPrint('[TVS] Printer connection request completed.');
   }
 
   static Future<void> disconnectPrinter() async {
