@@ -67,9 +67,19 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun withBluetoothPermission(result: MethodChannel.Result, action: () -> Unit) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-        ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            action()
+            return
+        }
+
+        val requiredPermissions = arrayOf(
+            Manifest.permission.BLUETOOTH_CONNECT,
+            Manifest.permission.BLUETOOTH_SCAN
+        )
+        val missingPermissions = requiredPermissions.filter {
+            checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missingPermissions.isEmpty()) {
             action()
             return
         }
@@ -79,7 +89,7 @@ class MainActivity : FlutterActivity() {
         }
         pendingPermissionResult = result
         pendingPermissionAction = action
-        requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), bluetoothPermissionRequest)
+        requestPermissions(missingPermissions.toTypedArray(), bluetoothPermissionRequest)
     }
 
     override fun onRequestPermissionsResult(
@@ -93,7 +103,11 @@ class MainActivity : FlutterActivity() {
         val action = pendingPermissionAction
         pendingPermissionResult = null
         pendingPermissionAction = null
-        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+        val allGranted = permissions.isNotEmpty() &&
+            permissions.indices.all { index ->
+                grantResults.getOrNull(index) == PackageManager.PERMISSION_GRANTED
+            }
+        if (allGranted) {
             action?.invoke()
         } else {
             result?.error("BLUETOOTH_PERMISSION_DENIED", "Allow Nearby devices permission to use the TVS printer.", null)
