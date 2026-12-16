@@ -226,6 +226,9 @@ final class TvsPrinterBridge: NSObject, FlutterStreamHandler {
 
         let command = PTCommandESC()
         command.initializePrinter()
+        // Use the midpoint of the SDK's supported positive density range (0...6).
+        // This is a moderate darkness increase over the printer's default (0).
+        command.setDensity(3)
         command.setJustification(0)
         command.appendRasterImage(
             cgImage,
