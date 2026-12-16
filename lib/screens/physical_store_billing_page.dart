@@ -317,6 +317,15 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
                     ? null
                     : (value) {
                         if (value == null) return;
+                        final alreadyInCart = _cart.any(
+                          (other) => !identical(other, line) && other.variantId == value['variant_id'].toString(),
+                        );
+                        if (alreadyInCart) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('That variant is already in the bill. Update its existing line instead.')),
+                          );
+                          return;
+                        }
                         setState(() => line.selectVariant(value));
                       },
               )
