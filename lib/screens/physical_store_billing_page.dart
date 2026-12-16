@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
-import '../services/physical_store_receipt.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../services/physical_store_receipt.dart';
 
 class PhysicalStoreBillingPage extends StatefulWidget {
   const PhysicalStoreBillingPage({super.key});
@@ -262,7 +262,7 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
           return StatefulBuilder(
             builder: (context, setDialogState) => AlertDialog(
               title: const Text('Bill created'),
-              content: Text('Sale #$number\\nTotal: ${_money(total)}\\nStock has been updated.'),
+              content: Text('Sale #$number\nTotal: ${_money(total)}\nStock has been updated.'),
               actions: [
                 TextButton(
                   onPressed: printing ? null : () => Navigator.pop(dialogContext),
@@ -275,14 +275,14 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
                       await PhysicalStoreReceipt.printSale(receiptData);
                       if (dialogContext.mounted) {
                         Navigator.pop(dialogContext);
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        ScaffoldMessenger.of(this.context).showSnackBar(
                           const SnackBar(content: Text('Receipt sent to TVS printer.')),
                         );
                       }
                     } catch (error) {
                       if (dialogContext.mounted) {
                         setDialogState(() => printing = false);
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        ScaffoldMessenger.of(this.context).showSnackBar(
                           SnackBar(content: Text('Receipt printing failed: $error')),
                         );
                       }
