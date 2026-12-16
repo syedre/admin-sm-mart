@@ -74,17 +74,23 @@ class OrderInvoice {
     // minimum) left a large blank tail on the roll after the thank-you message.
     final itemHeight = items.fold<double>(0, (height, item) {
       final name = '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}'.trim();
-      return height + 27 + (_estimatedLines(name, charsPerLine: 30) - 1) * 9;
+      // Allow room for the item name and its quantity/price row, including
+      // wrapping on long Kannada or English product names.
+      return height + 32 + (_estimatedLines(name, charsPerLine: 28) - 1) * 10;
     });
     final hasQrCode = order['payment_status'] != 'paid' && total > 0;
-    final contentHeight = 205 +
-        (hasQrCode ? 100 : 0) +
-        (_estimatedLines(customerName, charsPerLine: 30) - 1) * 10 +
-        (_estimatedLines(address, charsPerLine: 30) - 1) * 10 +
+    // Reserve the full QR block plus UPI/payee labels and the footer. The
+    // earlier estimate was too tight on longer receipts, clipping the QR
+    // section below the "SCAN TO PAY" heading on the TVS printer.
+    final contentHeight = 225 +
+        (hasQrCode ? 120 : 0) +
+        (_estimatedLines(customerName, charsPerLine: 28) - 1) * 10 +
+        (_estimatedLines(address, charsPerLine: 28) - 1) * 10 +
         itemHeight;
-    // Keep one blank line after the final receipt content before the native
-    // TVS print bridge issues its automatic partial cut.
-    final pageHeight = contentHeight.clamp(240.0, 10000.0).toDouble();
+    // Include page margins in the physical page size. The final 8pt SizedBox
+    // below the thank-you line is the single blank line before auto-cut.
+    final pageHeight =
+        (contentHeight + (_margin * 2)).clamp(260.0, 10000.0).toDouble();
 
     pdf.addPage(
       pw.Page(
