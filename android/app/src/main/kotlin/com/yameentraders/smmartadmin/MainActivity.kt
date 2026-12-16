@@ -9,6 +9,7 @@ import android.graphics.Rect
 import android.graphics.pdf.PdfRenderer
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -42,7 +43,11 @@ class MainActivity : FlutterActivity() {
                             withBluetoothPermission(result) { connectPrinter(address, result) }
                         }
                     }
-                    "isConnected" -> result.success(Print.IsOpened())
+                    "isConnected" -> printerExecutor.execute {
+                        val opened = isPrinterOpenedSafely()
+                        Log.d("TVSPrinter", "Connection status requested: $opened")
+                        runOnUiThread { result.success(opened) }
+                    }
                     "openBluetoothSettings" -> {
                         startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
                         result.success(true)
@@ -95,6 +100,15 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun isPrinterOpenedSafely(): Boolean {
+        return try {
+            Print.IsOpened()
+        } catch (error: Throwable) {
+            Log.w("TVSPrinter", "Print.IsOpened() failed; treating printer as disconnected", error)
+            false
+        }
+    }
+
     private fun getPairedDevices(): List<Map<String, String>> {
         val adapter = BluetoothAdapter.getDefaultAdapter()
             ?: throw IllegalStateException("This Android device does not support Bluetooth.")
@@ -113,7 +127,9 @@ class MainActivity : FlutterActivity() {
                     ?: throw IllegalStateException("This Android device does not support Bluetooth.")
                 if (!adapter.isEnabled) throw IllegalStateException("Turn on Bluetooth before connecting.")
                 val device = adapter.getRemoteDevice(address)
+                Log.i("TVSPrinter", "Connecting to paired printer ${device.address}")
                 val status = Print.PortOpen(applicationContext, "Bluetooth,${device.address}")
+                Log.i("TVSPrinter", "TVS PortOpen returned status $status")
                 if (status == 0) {
                     runOnUiThread { result.success(true) }
                 } else {
@@ -132,7 +148,7 @@ class MainActivity : FlutterActivity() {
     private fun disconnectPrinter(result: MethodChannel.Result) {
         printerExecutor.execute {
             try {
-                val closed = if (Print.IsOpened()) Print.PortClose() else true
+                val closed = if (isPrinterOpenedSafely()) Print.PortClose() else true
                 runOnUiThread { result.success(closed) }
             } catch (error: Exception) {
                 runOnUiThread {
@@ -146,23 +162,27 @@ class MainActivity : FlutterActivity() {
         printerExecutor.execute {
             val pdfFile = File(cacheDir, "tvs_receipt_${System.currentTimeMillis()}.pdf")
             try {
-                if (!Print.IsOpened()) throw IllegalStateException("Connect the TVS printer before printing.")
+                if (!isPrinterOpenedSafely()) throw IllegalStateException("TVS printer is not connected. Reconnect the paired printer and try again.")
+                Log.i("TVSPrinter", "Starting PDF print; ${pdfBytes.size} bytes")
                 FileOutputStream(pdfFile).use { it.write(pdfBytes) }
                 val descriptor = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
                 descriptor.use { pfd ->
                     PdfRenderer(pfd).use { renderer ->
                         if (renderer.pageCount == 0) throw IllegalArgumentException("The receipt PDF has no pages.")
+                        Log.i("TVSPrinter", "PDF opened; page count ${renderer.pageCount}")
                         for (pageIndex in 0 until renderer.pageCount) {
                             renderer.openPage(pageIndex).use { page -> printPdfPageInStrips(page) }
                         }
                     }
                 }
+                Log.i("TVSPrinter", "PDF image data sent; requesting partial cut")
                 val cutStatus = Print.CutPaper(Print.PARTIAL_CUT.toInt())
                 if (cutStatus < 0) {
                     throw IllegalStateException("Receipt printed, but the printer could not cut the paper (code $cutStatus).")
                 }
                 runOnUiThread { result.success(true) }
             } catch (error: Exception) {
+                Log.e("TVSPrinter", "Native PDF printing failed", error)
                 runOnUiThread {
                     result.error("PRINTER_PRINT_FAILED", error.message ?: "Could not print the receipt.", null)
                 }
@@ -207,8 +227,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         printerExecutor.shutdown()
-        if (Print.IsOpened()) {
-            try { Print.PortClose() } catch (_: Exception) { }
+        if (isPrinterOpenedSafely()) {
+            try { Print.PortClose() } catch (error: Exception) {
+                Log.w("TVSPrinter", "Could not close printer during Activity destruction", error)
+            }
         }
         super.onDestroy()
     }
