@@ -7,6 +7,7 @@ import 'admin_features.dart';
 import 'mobile_delivery_page.dart';
 import 'theme_settings_page.dart';
 import 'users_page.dart';
+import 'physical_store_billing_page.dart';
 import '../services/admin_push_notifications.dart';
 
 class AdminShell extends StatefulWidget {
@@ -61,6 +62,13 @@ class _AdminShellState extends State<AdminShell> {
           Text(titles[_index], style: const TextStyle(fontSize: 12, color: Colors.black54)),
         ]),
         actions: [
+          IconButton(
+            tooltip: 'Physical store billing',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PhysicalStoreBillingPage()),
+            ),
+            icon: const Icon(Icons.point_of_sale_outlined),
+          ),
           IconButton(tooltip: 'Refresh', onPressed: () => setState(() => _ordersRefreshKey++), icon: const Icon(Icons.refresh)),
           IconButton(
             tooltip: 'Authenticated users',
