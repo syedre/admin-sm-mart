@@ -291,7 +291,7 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
         borderRadius: BorderRadius.circular(12),
         onTap: adding ? null : () => _addProduct(product),
         child: Container(
-          padding: const EdgeInsets.all(11),
+          padding: const EdgeInsets.fromLTRB(11, 11, 11, 5),
           decoration: BoxDecoration(
             border: Border.all(color: _line),
             borderRadius: BorderRadius.circular(12),
@@ -323,7 +323,7 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
               const SizedBox(height: 4),
               Text('${product['unit'] ?? ''}', maxLines: 1,
                 style: const TextStyle(fontSize: 10, color: _muted)),
-              const SizedBox(height: 7),
+              const SizedBox(height: 3),
               Row(
                 children: [
                   Expanded(child: Text(_money(price),
