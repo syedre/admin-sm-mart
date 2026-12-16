@@ -130,11 +130,6 @@ class PhysicalStoreReceipt {
             pw.SizedBox(height: 5),
             pw.Text('Payment: $payment',
                 style: const pw.TextStyle(fontSize: 8)),
-            pw.SizedBox(height: 9),
-            pw.Center(
-              child: pw.Text('PAYMENT RECEIVED',
-                  style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
-            ),
             pw.SizedBox(height: 7),
             pw.Center(
               child: pw.Text('SCAN TO PAY',
