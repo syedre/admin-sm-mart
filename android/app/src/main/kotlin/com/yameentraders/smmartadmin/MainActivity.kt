@@ -249,7 +249,8 @@ class MainActivity : FlutterActivity() {
             } finally {
                 bitmap.recycle()
             }
-            if (lastContentRow >= 0) break
+            // Continue through every strip. Stopping at the first strip
+            // containing ink cuts off later receipt content such as the QR code.
             scanTop += currentHeight
         }
 
