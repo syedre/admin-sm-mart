@@ -260,7 +260,7 @@ class MainActivity : FlutterActivity() {
             val currentHeight = minOf(stripHeight, contentEnd - top)
             val bitmap = renderPdfStrip(page, targetWidth, scale, top, currentHeight)
             try {
-                val printStatus = Print.PrintBitmap(bitmap, 0, 0)
+                val printStatus = Print.PrintBitmap(bitmap, 1, 0)
                 if (printStatus < 0) {
                     throw IllegalStateException("TVS SDK failed while printing receipt data (code $printStatus).")
                 }
