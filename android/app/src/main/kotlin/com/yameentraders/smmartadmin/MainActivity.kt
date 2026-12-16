@@ -212,67 +212,103 @@ class MainActivity : FlutterActivity() {
         val scale = targetWidth.toFloat() / page.width.toFloat()
         val totalHeight = (page.height * scale).toInt().coerceAtLeast(1)
         val stripHeight = 1024
-        var top = 0
-        while (top < totalHeight) {
-            val currentHeight = minOf(stripHeight, totalHeight - top)
-            val bitmap = Bitmap.createBitmap(targetWidth, currentHeight, Bitmap.Config.ARGB_8888)
+
+        // First pass: locate the final printed pixel across the ENTIRE PDF page.
+        // The PDF page has extra layout safety space, so checking only its final
+        // strip can leave earlier blank strips printed or miss the real footer.
+        var lastContentRow = -1
+        var scanTop = 0
+        while (scanTop < totalHeight) {
+            val currentHeight = minOf(stripHeight, totalHeight - scanTop)
+            val bitmap = renderPdfStrip(
+                page = page,
+                targetWidth = targetWidth,
+                scale = scale,
+                top = scanTop,
+                height = currentHeight
+            )
             try {
-                bitmap.eraseColor(android.graphics.Color.WHITE)
-                val matrix = Matrix().apply {
-                    setScale(scale, scale)
-                    postTranslate(0f, -top.toFloat())
-                }
-                page.render(
-                    bitmap,
-                    Rect(0, 0, targetWidth, currentHeight),
-                    matrix,
-                    PdfRenderer.Page.RENDER_MODE_FOR_PRINT
-                )
-                // The PDF page includes a safety area so Flutter's text
-                // layout cannot clip the final receipt rows. On the final
-                // strip, remove only the unused white tail and retain one
-                // short blank line before the printer's partial cut.
-                val outputBitmap = if (top + currentHeight >= totalHeight) {
-                    var lastContentRow = -1
-                    for (y in currentHeight - 1 downTo 0) {
-                        var hasInk = false
-                        for (x in 0 until targetWidth) {
-                            val pixel = bitmap.getPixel(x, y)
-                            val red = android.graphics.Color.red(pixel)
-                            val green = android.graphics.Color.green(pixel)
-                            val blue = android.graphics.Color.blue(pixel)
-                            if (red < 245 || green < 245 || blue < 245) {
-                                hasInk = true
-                                break
-                            }
-                        }
-                        if (hasInk) {
-                            lastContentRow = y
+                for (y in currentHeight - 1 downTo 0) {
+                    var hasInk = false
+                    for (x in 0 until targetWidth) {
+                        val pixel = bitmap.getPixel(x, y)
+                        if (
+                            android.graphics.Color.red(pixel) < 245 ||
+                            android.graphics.Color.green(pixel) < 245 ||
+                            android.graphics.Color.blue(pixel) < 245
+                        ) {
+                            hasInk = true
                             break
                         }
                     }
-                    val keepRows = (lastContentRow + 25).coerceIn(1, currentHeight)
-                    if (keepRows < currentHeight) {
-                        Bitmap.createBitmap(bitmap, 0, 0, targetWidth, keepRows)
-                    } else {
-                        bitmap
+                    if (hasInk) {
+                        lastContentRow = scanTop + y
+                        break
                     }
-                } else {
-                    bitmap
                 }
-                try {
-                    val printStatus = Print.PrintBitmap(outputBitmap, 0, 0)
-                    if (printStatus < 0) {
-                        throw IllegalStateException("TVS SDK failed while printing receipt data (code $printStatus).")
-                    }
-                } finally {
-                    if (outputBitmap !== bitmap) outputBitmap.recycle()
+            } finally {
+                bitmap.recycle()
+            }
+            if (lastContentRow >= 0) break
+            scanTop += currentHeight
+        }
+
+        // Keep approximately one blank text line after the final footer row.
+        val contentEnd = (lastContentRow + 25).coerceIn(1, totalHeight)
+        Log.i(
+            "TVSPrinter",
+            "Receipt content ends at row $lastContentRow; printing $contentEnd of $totalHeight rows"
+        )
+
+        // Second pass: render and print only the content plus the one-line gap.
+        var top = 0
+        while (top < contentEnd) {
+            val currentHeight = minOf(stripHeight, contentEnd - top)
+            val bitmap = renderPdfStrip(
+                page = page,
+                targetWidth = targetWidth,
+                scale = scale,
+                top = top,
+                height = currentHeight
+            )
+            try {
+                val printStatus = Print.PrintBitmap(bitmap, 0, 0)
+                if (printStatus < 0) {
+                    throw IllegalStateException(
+                        "TVS SDK failed while printing receipt data (code $printStatus)."
+                    )
                 }
             } finally {
                 bitmap.recycle()
             }
             top += currentHeight
         }
+    }
+
+    private fun renderPdfStrip(
+        page: PdfRenderer.Page,
+        targetWidth: Int,
+        scale: Float,
+        top: Int,
+        height: Int
+    ): Bitmap {
+        val bitmap = Bitmap.createBitmap(
+            targetWidth,
+            height,
+            Bitmap.Config.ARGB_8888
+        )
+        bitmap.eraseColor(android.graphics.Color.WHITE)
+        val matrix = Matrix().apply {
+            setScale(scale, scale)
+            postTranslate(0f, -top.toFloat())
+        }
+        page.render(
+            bitmap,
+            Rect(0, 0, targetWidth, height),
+            matrix,
+            PdfRenderer.Page.RENDER_MODE_FOR_PRINT
+        )
+        return bitmap
     }
 
     override fun onDestroy() {
