@@ -637,7 +637,8 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
         builder: (context) => AlertDialog(
           title: Text('Bill #${sale['sale_number']}'),
           content: SizedBox(
-            width: 420,
+            width: MediaQuery.sizeOf(context).width < 460 ? MediaQuery.sizeOf(context).width * 0.82 : 420,
+            height: 460,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text('${sale['created_at'] ?? ''}'),
               const SizedBox(height: 8),
@@ -673,7 +674,7 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
       context: context,
       builder: (dialogContext) => Dialog(
         child: SizedBox(
-          width: 620,
+          width: MediaQuery.sizeOf(dialogContext).width < 660 ? MediaQuery.sizeOf(dialogContext).width * 0.92 : 620,
           height: MediaQuery.sizeOf(dialogContext).height * 0.82,
           child: Padding(
             padding: const EdgeInsets.all(18),
