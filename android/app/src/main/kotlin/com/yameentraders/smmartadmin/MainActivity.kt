@@ -18,7 +18,7 @@ import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
-    private val channelName = "$channel"
+    private val channelName = "com.smmart.admin/tvs_printer"
     private val printerExecutor = Executors.newSingleThreadExecutor()
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var pendingPermissionAction: (() -> Unit)? = null
@@ -157,7 +157,7 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
-                val cutStatus = Print.CutPaper(Print.PARTIAL_CUT)
+                val cutStatus = Print.CutPaper(Print.PARTIAL_CUT.toInt())
                 if (cutStatus < 0) {
                     throw IllegalStateException("Receipt printed, but the printer could not cut the paper (code $cutStatus).")
                 }
