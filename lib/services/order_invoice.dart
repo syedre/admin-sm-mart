@@ -154,7 +154,14 @@ class OrderInvoice {
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                   children: [
-                    pw.Text(\n                      name,\n                      style: pw.TextStyle(\n                        font: kannadaFont,\n                        fontSize: 10,\n                        fontWeight: pw.FontWeight.bold,\n                      ),\n                    ),
+                    pw.Text(
+                      name,
+                      style: pw.TextStyle(
+                        font: kannadaFont,
+                        fontSize: 10,
+                        fontWeight: pw.FontWeight.bold,
+                      ),
+                    ),
                     pw.Row(
                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                       children: [
