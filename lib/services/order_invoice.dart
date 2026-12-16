@@ -89,8 +89,11 @@ class OrderInvoice {
         itemHeight;
     // Include page margins in the physical page size. The final 10pt SizedBox
     // below the thank-you line is the single blank line before auto-cut.
+    // Give the PDF layout enough room so the final widgets can never be
+    // clipped by a small text-wrapping estimate. Android trims the trailing
+    // white rows from the rendered page before sending it to the printer.
     final pageHeight =
-        (contentHeight + (_margin * 2)).clamp(260.0, 10000.0).toDouble();
+        (contentHeight + 220 + (_margin * 2)).clamp(480.0, 10000.0).toDouble();
 
     pdf.addPage(
       pw.Page(
