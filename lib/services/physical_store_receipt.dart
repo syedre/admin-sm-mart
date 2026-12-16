@@ -39,7 +39,7 @@ class PhysicalStoreReceipt {
       final name = '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}'.trim();
       return height + 29 + ((name.length / 24).ceil().clamp(1, 20) - 1) * 10;
     });
-    final pageHeight = (220.0 + itemHeight).clamp(260.0, 10000.0);
+    final pageHeight = (220.0 + itemHeight).clamp(260.0, 10000.0).toDouble();
 
     pdf.addPage(
       pw.Page(
