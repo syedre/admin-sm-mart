@@ -542,29 +542,89 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
     );
   }
 
+  Future<void> _showCartSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => Container(
+          height: MediaQuery.of(context).size.height * 0.88,
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: Column(children: [
+            Container(width: 42, height: 4,
+              decoration: BoxDecoration(color: const Color(0xFFD6DED8), borderRadius: BorderRadius.circular(4))),
+            const SizedBox(height: 12),
+            Expanded(child: _buildBill()),
+          ]),
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Widget _buildCartSummaryBar() {
+    return Material(
+      color: Colors.white,
+      elevation: 10,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+          child: Row(children: [
+            Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${_cart.length} items', style: const TextStyle(fontSize: 11, color: _muted)),
+                Text(_money(_total), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: _green)),
+              ],
+            )),
+            OutlinedButton.icon(
+              onPressed: _cart.isEmpty ? null : _showCartSheet,
+              icon: const Icon(Icons.shopping_cart_outlined, size: 18),
+              label: const Text('View bill'),
+            ),
+            const SizedBox(width: 9),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: _green),
+              onPressed: _cart.isEmpty || _saving ? null : _showCartSheet,
+              child: const Text('Checkout'),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, constraints) {
-      final wide = constraints.maxWidth >= 850;
+      final wide = constraints.maxWidth >= 680;
       if (wide) {
         return Container(
           color: const Color(0xFFF7F9F7),
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(10),
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
-              flex: 7,
+              flex: 8,
               child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(15)),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(14)),
                 child: _buildCatalogue(false),
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 10),
             Expanded(
-              flex: 4,
+              flex: 2,
               child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(15)),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(14)),
                 child: _buildBill(),
               ),
             ),
@@ -574,25 +634,17 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
 
       return Container(
         color: const Color(0xFFF7F9F7),
-        padding: const EdgeInsets.all(10),
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
         child: Column(children: [
           Expanded(
-            flex: 6,
             child: Container(
-              padding: const EdgeInsets.all(11),
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(13)),
               child: _buildCatalogue(true),
             ),
           ),
-          const SizedBox(height: 10),
-          Expanded(
-            flex: 5,
-            child: Container(
-              padding: const EdgeInsets.all(11),
-              decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(13)),
-              child: _buildBill(),
-            ),
-          ),
+          const SizedBox(height: 8),
+          _buildCartSummaryBar(),
         ]),
       );
     });
