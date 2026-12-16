@@ -16,10 +16,11 @@ class PhysicalStoreReceipt {
   static const String _upiId = 'smtraders12345qr@fbl';
   static const String _payeeName = 'SM TRADERS';
 
-  static String _upiPaymentUri({required String saleNumber}) {
+  static String _upiPaymentUri({required String saleNumber, required double amount}) {
     final params = <String, String>{
       'pa': _upiId,
       'pn': _payeeName,
+      'am': amount.toStringAsFixed(2),
       'cu': 'INR',
       'tn': 'SM mart store sale $saleNumber',
     };
@@ -148,7 +149,7 @@ class PhysicalStoreReceipt {
                 ),
                 child: pw.BarcodeWidget(
                   barcode: pw.Barcode.qrCode(),
-                  data: _upiPaymentUri(saleNumber: saleNumber),
+                  data: _upiPaymentUri(saleNumber: saleNumber, amount: total),
                   width: 56,
                   height: 56,
                   drawText: false,
