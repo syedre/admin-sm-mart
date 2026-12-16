@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app.dart';
 import 'admin_features.dart';
+import 'physical_store_billing_page.dart';
 import 'mobile_delivery_page.dart';
 import 'theme_settings_page.dart';
 import 'users_page.dart';
@@ -50,11 +51,12 @@ class _AdminShellState extends State<AdminShell> {
     NavigationDestination(icon: Icon(Icons.widgets_outlined), selectedIcon: Icon(Icons.widgets), label: 'Packs'),
     NavigationDestination(icon: Icon(Icons.local_shipping_outlined), selectedIcon: Icon(Icons.local_shipping), label: 'Delivery'),
     NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront), label: 'Shop'),
+    NavigationDestination(icon: Icon(Icons.point_of_sale_outlined), selectedIcon: Icon(Icons.point_of_sale), label: 'Billing'),
   ];
 
   @override
   Widget build(BuildContext context) {
-    final titles = ['Overview', 'Catalogue', 'Orders', 'Pack sizes', 'Delivery', 'Shop settings'];
+    final titles = ['Overview', 'Catalogue', 'Orders', 'Pack sizes', 'Delivery', 'Shop settings', 'Physical-store billing'];
     return Scaffold(
       appBar: AppBar(
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -108,6 +110,7 @@ class _AdminShellState extends State<AdminShell> {
           const PacksPage(),
           const MobileDeliveryPage(),
           const ShopPage(),
+          const PhysicalStoreBillingPage(),
         ],
       ),
       bottomNavigationBar: NavigationBar(
