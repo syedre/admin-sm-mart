@@ -189,17 +189,18 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
-                // Send a one-line feed after the final bitmap as an ordered printer command.
-                // The ESC SDK documents PrintBitmap as successful when data is sent, not
-                // when the paper has physically finished printing. Feeding before cutting
-                // keeps the cut command behind the final bitmap in the printer command stream.
-                val feedStatus = Print.PrintAndFeedNLine(1)
-                if (feedStatus == -1) {
-                    throw IllegalStateException("Receipt data was sent, but the printer could not feed the final blank line (code $feedStatus).")
+
+                // Advance four printer lines after the final receipt bitmap before cutting.
+                // This gives the final printed rows room to exit the print head and leaves
+                // a predictable small tail, rather than cutting immediately at the content.
+                val feedLines = 4
+                val feedStatus = Print.PrintAndFeedNLine(feedLines)
+                if (feedStatus < 0) {
+                    throw IllegalStateException("Receipt data was sent, but the printer could not feed the final $feedLines blank lines (code $feedStatus).")
                 }
-                Log.i("TVSPrinter", "Final receipt feed sent; requesting partial cut")
+                Log.i("TVSPrinter", "Final $feedLines-line feed sent; requesting partial cut")
                 val cutStatus = Print.CutPaper(Print.PARTIAL_CUT.toInt())
-                if (cutStatus == -1) {
+                if (cutStatus < 0) {
                     throw IllegalStateException("Receipt printed, but the printer could not cut the paper (code $cutStatus).")
                 }
                 runOnUiThread { result.success(true) }
@@ -215,9 +216,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun printPdfPageInStrips(page: PdfRenderer.Page) {
-        // Scan the whole page first, then print only through the final receipt
-        // content plus one short blank line. Never stop at the first inked strip:
-        // later strips may contain the QR code or footer.
+        // Scan every strip so the QR code/footer near the bottom cannot be missed.
         val targetWidth = 576
         val scale = targetWidth.toFloat() / page.width.toFloat()
         val totalHeight = (page.height * scale).toInt().coerceAtLeast(1)
@@ -225,17 +224,9 @@ class MainActivity : FlutterActivity() {
         var lastContentRow = -1
         var scanTop = 0
 
-        // Pass 1: inspect every strip and retain the lowest non-white pixel
-        // found anywhere on the page.
         while (scanTop < totalHeight) {
             val currentHeight = minOf(stripHeight, totalHeight - scanTop)
-            val bitmap = renderPdfStrip(
-                page = page,
-                targetWidth = targetWidth,
-                scale = scale,
-                top = scanTop,
-                height = currentHeight
-            )
+            val bitmap = renderPdfStrip(page, targetWidth, scale, scanTop, currentHeight)
             try {
                 for (y in currentHeight - 1 downTo 0) {
                     var hasInk = false
@@ -258,36 +249,20 @@ class MainActivity : FlutterActivity() {
             } finally {
                 bitmap.recycle()
             }
-            // Deliberately scan all strips; do not break after finding ink.
             scanTop += currentHeight
         }
 
-        // Print through the final non-white row only. The one blank line is fed
-        // separately after all bitmap strips, immediately before the paper cut.
-        // This avoids relying on a pixel-padding estimate for the footer spacing.
         val contentEnd = (lastContentRow + 1).coerceIn(1, totalHeight)
-        Log.i(
-            "TVSPrinter",
-            "Receipt final content row=$lastContentRow; printing $contentEnd/$totalHeight rows"
-        )
+        Log.i("TVSPrinter", "Receipt final content row=$lastContentRow; printing $contentEnd/$totalHeight rows")
 
-        // Pass 2: print the complete receipt through its final content row.
         var top = 0
         while (top < contentEnd) {
             val currentHeight = minOf(stripHeight, contentEnd - top)
-            val bitmap = renderPdfStrip(
-                page = page,
-                targetWidth = targetWidth,
-                scale = scale,
-                top = top,
-                height = currentHeight
-            )
+            val bitmap = renderPdfStrip(page, targetWidth, scale, top, currentHeight)
             try {
                 val printStatus = Print.PrintBitmap(bitmap, 0, 0)
                 if (printStatus < 0) {
-                    throw IllegalStateException(
-                        "TVS SDK failed while printing receipt data (code $printStatus)."
-                    )
+                    throw IllegalStateException("TVS SDK failed while printing receipt data (code $printStatus).")
                 }
             } finally {
                 bitmap.recycle()
@@ -303,11 +278,7 @@ class MainActivity : FlutterActivity() {
         top: Int,
         height: Int
     ): Bitmap {
-        val bitmap = Bitmap.createBitmap(
-            targetWidth,
-            height,
-            Bitmap.Config.ARGB_8888
-        )
+        val bitmap = Bitmap.createBitmap(targetWidth, height, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(android.graphics.Color.WHITE)
         val matrix = Matrix().apply {
             setScale(scale, scale)
