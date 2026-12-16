@@ -207,64 +207,17 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun printPdfPageInStrips(page: PdfRenderer.Page) {
-        // The 3-inch RP-3230 printable width is 576 dots.
+        // Print every row of the PDF page. Do not crop based on pixel detection:
+        // QR codes, thin text strokes, or light graphics can otherwise be
+        // mistaken for the end of the receipt and get cut off.
         val targetWidth = 576
         val scale = targetWidth.toFloat() / page.width.toFloat()
         val totalHeight = (page.height * scale).toInt().coerceAtLeast(1)
         val stripHeight = 1024
-
-        // First pass: locate the final printed pixel across the ENTIRE PDF page.
-        // The PDF page has extra layout safety space, so checking only its final
-        // strip can leave earlier blank strips printed or miss the real footer.
-        var lastContentRow = -1
-        var scanTop = 0
-        while (scanTop < totalHeight) {
-            val currentHeight = minOf(stripHeight, totalHeight - scanTop)
-            val bitmap = renderPdfStrip(
-                page = page,
-                targetWidth = targetWidth,
-                scale = scale,
-                top = scanTop,
-                height = currentHeight
-            )
-            try {
-                for (y in currentHeight - 1 downTo 0) {
-                    var hasInk = false
-                    for (x in 0 until targetWidth) {
-                        val pixel = bitmap.getPixel(x, y)
-                        if (
-                            android.graphics.Color.red(pixel) < 245 ||
-                            android.graphics.Color.green(pixel) < 245 ||
-                            android.graphics.Color.blue(pixel) < 245
-                        ) {
-                            hasInk = true
-                            break
-                        }
-                    }
-                    if (hasInk) {
-                        lastContentRow = scanTop + y
-                        break
-                    }
-                }
-            } finally {
-                bitmap.recycle()
-            }
-            // Continue through every strip. Stopping at the first strip
-            // containing ink cuts off later receipt content such as the QR code.
-            scanTop += currentHeight
-        }
-
-        // Keep approximately one blank text line after the final footer row.
-        val contentEnd = (lastContentRow + 25).coerceIn(1, totalHeight)
-        Log.i(
-            "TVSPrinter",
-            "Receipt content ends at row $lastContentRow; printing $contentEnd of $totalHeight rows"
-        )
-
-        // Second pass: render and print only the content plus the one-line gap.
         var top = 0
-        while (top < contentEnd) {
-            val currentHeight = minOf(stripHeight, contentEnd - top)
+
+        while (top < totalHeight) {
+            val currentHeight = minOf(stripHeight, totalHeight - top)
             val bitmap = renderPdfStrip(
                 page = page,
                 targetWidth = targetWidth,
@@ -279,6 +232,10 @@ class MainActivity : FlutterActivity() {
                         "TVS SDK failed while printing receipt data (code $printStatus)."
                     )
                 }
+                Log.i(
+                    "TVSPrinter",
+                    "Printed receipt rows $top-${top + currentHeight} of $totalHeight"
+                )
             } finally {
                 bitmap.recycle()
             }
