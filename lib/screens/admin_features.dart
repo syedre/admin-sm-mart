@@ -384,13 +384,22 @@ class _OrdersPageState extends State<OrdersPage>{
   }
 
   Future<void> printBill(Map<String, dynamic> order) async {
+    var stage = 'starting receipt printing';
     try {
       if (defaultTargetPlatform == TargetPlatform.android) {
+        stage = 'checking Bluetooth printer connection';
         await TvsPrinterService.ensureConnected(context);
       }
+      stage = 'generating and sending the receipt PDF';
       await OrderInvoice.printBill(order);
-    } catch (e) {
-      if (mounted) toast(context, 'Unable to print bill: ${messageOf(e)}', error: true);
+      debugPrint('[TVS] Order invoice print completed successfully.');
+    } catch (error, stackTrace) {
+      debugPrint('[TVS] Order invoice failed while $stage: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) {
+        toast(context, 'Unable to print bill while $stage: ${messageOf(error)}',
+            error: true);
+      }
     }
   }
 
