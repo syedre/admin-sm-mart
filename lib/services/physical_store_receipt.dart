@@ -49,7 +49,7 @@ class PhysicalStoreReceipt {
 
     final itemHeight = items.fold<double>(0, (height, item) {
       final name = '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}'.trim();
-      return height + 29 + ((name.length / 24).ceil().clamp(1, 20) - 1) * 10;
+      return height + 31 + ((name.length / 20).ceil().clamp(1, 20) - 1) * 12;
     });
     // Reserve space for the 60 × 60 UPI QR code on every physical-store bill.
     final pageHeight = (310.0 + itemHeight).clamp(350.0, 10000.0).toDouble();
@@ -104,7 +104,7 @@ class PhysicalStoreReceipt {
                   crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                   children: [
                     pw.Text(name,
-                        style: pw.TextStyle(font: kannadaFont, fontSize: 8)),
+                        style: pw.TextStyle(font: kannadaFont, fontSize: 10, fontWeight: pw.FontWeight.bold)),
                     pw.Row(
                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                       children: [
