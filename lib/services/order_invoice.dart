@@ -87,7 +87,7 @@ class OrderInvoice {
         (_estimatedLines(customerName, charsPerLine: 28) - 1) * 10 +
         (_estimatedLines(address, charsPerLine: 28) - 1) * 10 +
         itemHeight;
-    // Include page margins in the physical page size. The final 8pt SizedBox
+    // Include page margins in the physical page size. The final 10pt SizedBox
     // below the thank-you line is the single blank line before auto-cut.
     final pageHeight =
         (contentHeight + (_margin * 2)).clamp(260.0, 10000.0).toDouble();
