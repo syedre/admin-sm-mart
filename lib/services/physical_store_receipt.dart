@@ -22,7 +22,7 @@ class PhysicalStoreReceipt {
     final fontBase64 = await rootBundle.loadString(
       'assets/fonts/NotoSansKannada.ttf.base64',
     );
-    final fontBytes = base64Decode(fontBase64.replaceAll(RegExp(r'\\s'), ''));
+    final fontBytes = base64Decode(fontBase64.replaceAll(RegExp(r'\s'), ''));
     final kannadaFont = pw.Font.ttf(ByteData.sublistView(fontBytes));
     final pdf = pw.Document();
 
