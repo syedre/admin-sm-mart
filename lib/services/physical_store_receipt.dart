@@ -13,6 +13,18 @@ import 'tvs_printer_service.dart';
 class PhysicalStoreReceipt {
   static const double _paperWidth = 3 * 72.0;
   static const double _margin = 8.0;
+  static const String _upiId = 'smtraders12345qr@fbl';
+  static const String _payeeName = 'SM TRADERS';
+
+  static String _upiPaymentUri({required String saleNumber}) {
+    final params = <String, String>{
+      'pa': _upiId,
+      'pn': _payeeName,
+      'cu': 'INR',
+      'tn': 'SM mart store sale $saleNumber',
+    };
+    return 'upi://pay?${params.entries.map((entry) => '${Uri.encodeQueryComponent(entry.key)}=${Uri.encodeQueryComponent(entry.value)}').join('&')}';
+  }
 
   static String _money(num value) =>
       NumberFormat.currency(locale: 'en_IN', symbol: 'Rs. ', decimalDigits: 2)
@@ -39,7 +51,7 @@ class PhysicalStoreReceipt {
       final name = '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}'.trim();
       return height + 29 + ((name.length / 24).ceil().clamp(1, 20) - 1) * 10;
     });
-    final pageHeight = (220.0 + itemHeight).clamp(260.0, 10000.0).toDouble();
+    // Reserve space for the 60 × 60 UPI QR code on every physical-store bill.\n    final pageHeight = (310.0 + itemHeight).clamp(350.0, 10000.0).toDouble();
 
     pdf.addPage(
       pw.Page(
@@ -122,6 +134,41 @@ class PhysicalStoreReceipt {
             pw.Center(
               child: pw.Text('PAYMENT RECEIVED',
                   style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+            ),
+            pw.SizedBox(height: 7),
+            pw.Center(
+              child: pw.Text('SCAN TO PAY',
+                  style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
+            ),
+            pw.SizedBox(height: 4),
+            pw.Center(
+              child: pw.Container(
+                width: 60,
+                height: 60,
+                padding: const pw.EdgeInsets.all(2),
+                decoration: pw.BoxDecoration(
+                  color: PdfColors.white,
+                  border: pw.Border.all(color: PdfColors.black, width: 0.6),
+                ),
+                child: pw.BarcodeWidget(
+                  barcode: pw.Barcode.qrCode(),
+                  data: _upiPaymentUri(saleNumber: saleNumber),
+                  width: 56,
+                  height: 56,
+                  drawText: false,
+                  color: PdfColors.black,
+                  backgroundColor: PdfColors.white,
+                ),
+              ),
+            ),
+            pw.SizedBox(height: 3),
+            pw.Center(
+              child: pw.Text('UPI: $_upiId',
+                  style: const pw.TextStyle(fontSize: 6.5)),
+            ),
+            pw.Center(
+              child: pw.Text('Payee: $_payeeName',
+                  style: const pw.TextStyle(fontSize: 6.5)),
             ),
             pw.SizedBox(height: 8),
             pw.Center(
