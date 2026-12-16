@@ -180,8 +180,8 @@ class OrderInvoice {
               pw.SizedBox(height: 5),
               pw.Center(
                 child: pw.Container(
-                  width: 148,
-                  height: 148,
+                  width: 76,
+                  height: 76,
                   padding: const pw.EdgeInsets.all(8),
                   decoration: pw.BoxDecoration(
                     color: PdfColors.white,
@@ -190,8 +190,8 @@ class OrderInvoice {
                   child: pw.BarcodeWidget(
                     barcode: pw.Barcode.qrCode(),
                     data: _upiPaymentUri(orderNumber: orderNumber),
-                    width: 132,
-                    height: 132,
+                    width: 60,
+                    height: 60,
                     drawText: false,
                     color: PdfColors.black,
                     backgroundColor: PdfColors.white,
