@@ -159,9 +159,9 @@ class OrderInvoice {
                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                       children: [
                         pw.Text('($quantity × ${_money(unitPrice)})',
-                            style: const pw.TextStyle(fontSize: 7.5)),
+                            style: const pw.TextStyle(fontSize: 9)),
                         pw.Text(_money(unitPrice * quantity),
-                            style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                            style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold)),
                       ],
                     ),
                   ],
