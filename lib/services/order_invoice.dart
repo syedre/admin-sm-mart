@@ -74,7 +74,7 @@ class OrderInvoice {
     final itemHeight = items.fold<double>(0, (height, item) {
       final name = '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}'.trim();
       // Kannada and long product names can wrap earlier than English text.
-      return height + 27 + (_estimatedLines(name, charsPerLine: 22) - 1) * 10;
+      return height + 31 + (_estimatedLines(name, charsPerLine: 20) - 1) * 12;
     });
     final hasUpiQr = order['payment_status'] != 'paid' && total > 0;
     final baseHeight = hasUpiQr ? 358.0 : 274.0;
@@ -144,7 +144,7 @@ class OrderInvoice {
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                   children: [
-                    pw.Text(name, style: pw.TextStyle(font: kannadaFont, fontSize: 8)),
+                    pw.Text(name, style: pw.TextStyle(font: kannadaFont, fontSize: 10, fontWeight: pw.FontWeight.bold)),
                     pw.Row(
                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                       children: [
