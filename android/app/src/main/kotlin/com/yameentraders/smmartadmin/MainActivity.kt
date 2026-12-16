@@ -193,7 +193,7 @@ class MainActivity : FlutterActivity() {
                 // Advance four printer lines after the final receipt bitmap before cutting.
                 // This gives the final printed rows room to exit the print head and leaves
                 // a predictable small tail, rather than cutting immediately at the content.
-                val feedLines = 4
+                val feedLines: Byte = 4
                 val feedStatus = Print.PrintAndFeedNLine(feedLines)
                 if (feedStatus < 0) {
                     throw IllegalStateException("Receipt data was sent, but the printer could not feed the final $feedLines blank lines (code $feedStatus).")
