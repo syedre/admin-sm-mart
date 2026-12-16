@@ -70,19 +70,21 @@ class OrderInvoice {
         ? 'Date unavailable'
         : DateFormat('dd MMM yyyy, hh:mm a').format(createdAt.toLocal());
 
-    // A receipt roll has a fixed width and a content-dependent length.
-    // Estimate enough height for wrapped customer and product names.
+    // Use a content-sized receipt page. The previous 520pt base (and 560pt
+    // minimum) left a large blank tail on the roll after the thank-you message.
     final itemHeight = items.fold<double>(0, (height, item) {
       final name = '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}'.trim();
       return height + 27 + (_estimatedLines(name, charsPerLine: 30) - 1) * 9;
     });
-    // Reserve explicit space for the QR block and receipt footer. The previous
-    // estimate could end the page immediately after the "SCAN TO PAY" heading.
-    final contentHeight = 520 +
+    final hasQrCode = order['payment_status'] != 'paid' && total > 0;
+    final contentHeight = 205 +
+        (hasQrCode ? 100 : 0) +
         (_estimatedLines(customerName, charsPerLine: 30) - 1) * 10 +
-        _estimatedLines(address, charsPerLine: 30) * 10 +
+        (_estimatedLines(address, charsPerLine: 30) - 1) * 10 +
         itemHeight;
-    final pageHeight = contentHeight.clamp(560.0, 10000.0);
+    // Keep one blank line after the final receipt content before the native
+    // TVS print bridge issues its automatic partial cut.
+    final pageHeight = contentHeight.clamp(240.0, 10000.0).toDouble();
 
     pdf.addPage(
       pw.Page(
@@ -223,6 +225,7 @@ class OrderInvoice {
                   textAlign: pw.TextAlign.center,
                   style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold)),
             ),
+            pw.SizedBox(height: 10),
           ],
         ),
       ),
