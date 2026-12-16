@@ -171,7 +171,6 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
     final variantId = variant['variant_id'].toString();
     final existing = _cart.where((line) => line.variantId == variantId);
     if (existing.isNotEmpty) {
-      _refreshUi();
       existing.first.quantity += 1;
       _refreshUi();
       return;
