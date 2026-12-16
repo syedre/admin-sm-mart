@@ -296,26 +296,21 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: stock > 0 ? const Color(0xFFEAF4ED) : const Color(0xFFFFF0E8),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      stock > 0 ? 'Stock: ${stock.toStringAsFixed(stock % 1 == 0 ? 0 : 2)}' : 'Out of stock',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700,
-                        color: stock > 0 ? _green : const Color(0xFFB45309)),
-                    ),
-                  ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                decoration: BoxDecoration(
+                  color: stock > 0 ? const Color(0xFFEAF4ED) : const Color(0xFFFFF0E8),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  stock > 0 ? 'Stock: ${stock.toStringAsFixed(stock % 1 == 0 ? 0 : 2)}' : 'Out of stock',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700,
+                    color: stock > 0 ? _green : const Color(0xFFB45309)),
                 ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 3),
               Text(
                 product['name']?.toString() ?? 'Product',
                 maxLines: 2,
@@ -402,6 +397,7 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
               initialValue: line.quantity.toString(),
               decoration: const InputDecoration(labelText: 'Qty', isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 9, vertical: 8)),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onTapOutside: (_) => FocusScope.of(context).unfocus(),
               onChanged: (value) {
                 final quantity = double.tryParse(value);
                 if (quantity != null && quantity > 0 && quantity.isFinite) {
@@ -415,6 +411,7 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
               controller: line.priceController,
               decoration: const InputDecoration(labelText: 'Rate ₹', isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 9, vertical: 8)),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onTapOutside: (_) => FocusScope.of(context).unfocus(),
               onChanged: (_) => _refreshUi(),
             ))),
           ]),
