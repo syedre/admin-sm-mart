@@ -690,34 +690,75 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
           .order('product_name');
       final items = List<Map<String, dynamic>>.from(rows);
       if (!mounted) return;
+
+      var printing = false;
       await showDialog<void>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: Text('Bill #${sale['sale_number']}'),
-          content: SizedBox(
-            width: MediaQuery.sizeOf(context).width < 460 ? MediaQuery.sizeOf(context).width * 0.82 : 420,
-            height: 460,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('${sale['created_at'] ?? ''}'),
-              const SizedBox(height: 8),
-              Flexible(child: ListView(
-                shrinkWrap: true,
-                children: items.map((item) => ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(item['product_name']?.toString() ?? 'Product'),
-                  subtitle: Text('${item['quantity']} ${item['product_unit'] ?? ''} × ${_money((item['unit_price'] as num?) ?? 0)}'),
-                  trailing: Text(_money((item['line_total'] as num?) ?? 0)),
-                )).toList(),
-              )),
-              const Divider(),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text('Paid by: ${(sale['payment_method'] ?? '').toString().toUpperCase()}'),
-                Text(_money((sale['total'] as num?) ?? 0), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text('Bill #${sale['sale_number']}'),
+            content: SizedBox(
+              width: MediaQuery.sizeOf(context).width < 460 ? MediaQuery.sizeOf(context).width * 0.82 : 420,
+              height: 460,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('${sale['created_at'] ?? ''}'),
+                const SizedBox(height: 8),
+                Flexible(child: ListView(
+                  shrinkWrap: true,
+                  children: items.map((item) => ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(item['product_name']?.toString() ?? 'Product'),
+                    subtitle: Text('${item['quantity']} ${item['product_unit'] ?? ''} × ${_money((item['unit_price'] as num?) ?? 0)}'),
+                    trailing: Text(_money((item['line_total'] as num?) ?? 0)),
+                  )).toList(),
+                )),
+                const Divider(),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  Text('Paid by: ${(sale['payment_method'] ?? '').toString().toUpperCase()}'),
+                  Text(_money((sale['total'] as num?) ?? 0), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+                ]),
               ]),
-            ]),
+            ),
+            actions: [
+              TextButton(
+                onPressed: printing ? null : () => Navigator.pop(dialogContext),
+                child: const Text('Close'),
+              ),
+              FilledButton.icon(
+                onPressed: printing ? null : () async {
+                  setDialogState(() => printing = true);
+                  try {
+                    await PhysicalStoreReceipt.printSale({
+                      'sale_number': sale['sale_number'],
+                      'total': sale['total'],
+                      'payment_method': sale['payment_method'],
+                      'created_at': sale['created_at'],
+                      'items': items,
+                    });
+                    if (dialogContext.mounted) {
+                      Navigator.pop(dialogContext);
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        const SnackBar(content: Text('Receipt sent to TVS printer.')),
+                      );
+                    }
+                  } catch (error) {
+                    if (dialogContext.mounted) {
+                      setDialogState(() => printing = false);
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        SnackBar(content: Text('Receipt printing failed: $error')),
+                      );
+                    }
+                  }
+                },
+                icon: printing
+                    ? const SizedBox(width: 16, height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.print_outlined),
+                label: Text(printing ? 'Printing…' : 'Print Receipt'),
+              ),
+            ],
           ),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
         ),
       );
     } catch (e) {
