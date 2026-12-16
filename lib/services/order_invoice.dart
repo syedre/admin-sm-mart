@@ -76,7 +76,7 @@ class OrderInvoice {
       final name = '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}'.trim();
       // Allow room for the item name and its quantity/price row, including
       // wrapping on long Kannada or English product names.
-      return height + 32 + (_estimatedLines(name, charsPerLine: 28) - 1) * 10;
+      return height + 36 + (_estimatedLines(name, charsPerLine: 24) - 1) * 12;
     });
     final hasQrCode = order['payment_status'] != 'paid' && total > 0;
     // Reserve the full QR block plus UPI/payee labels and the footer. The
@@ -154,7 +154,7 @@ class OrderInvoice {
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                   children: [
-                    pw.Text(name, style: pw.TextStyle(font: kannadaFont, fontSize: 8)),
+                    pw.Text(\n                      name,\n                      style: pw.TextStyle(\n                        font: kannadaFont,\n                        fontSize: 10,\n                        fontWeight: pw.FontWeight.bold,\n                      ),\n                    ),
                     pw.Row(
                       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                       children: [
