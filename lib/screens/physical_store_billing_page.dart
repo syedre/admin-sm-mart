@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import '../services/physical_store_receipt.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class PhysicalStoreBillingPage extends StatefulWidget {
@@ -231,6 +233,19 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
       final result = (response as List).first as Map;
       final number = result['sale_number'];
       final total = (result['total'] as num).toDouble();
+      final receiptData = <String, dynamic>{
+        'sale_number': number,
+        'total': total,
+        'payment_method': _payment,
+        'created_at': DateTime.now().toIso8601String(),
+        'items': _cart.map((line) => <String, dynamic>{
+          'product_name': line.product['name']?.toString() ?? 'Product',
+          'product_unit': line.selectedVariant['unit_label']?.toString() ?? '',
+          'quantity': line.quantity,
+          'unit_price': line.price,
+          'line_total': line.lineTotal,
+        }).toList(),
+      };
       if (!mounted) return;
       for (final line in _cart) {
         line.dispose();
@@ -241,13 +256,48 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
       if (!mounted) return;
       await showDialog<void>(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Bill created'),
-          content: Text('Sale #$number\nTotal: ${_money(total)}\nStock has been updated.'),
-          actions: [
-            FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
-          ],
-        ),
+        barrierDismissible: false,
+        builder: (dialogContext) {
+          var printing = false;
+          return StatefulBuilder(
+            builder: (context, setDialogState) => AlertDialog(
+              title: const Text('Bill created'),
+              content: Text('Sale #$number\\nTotal: ${_money(total)}\\nStock has been updated.'),
+              actions: [
+                TextButton(
+                  onPressed: printing ? null : () => Navigator.pop(dialogContext),
+                  child: const Text('Done'),
+                ),
+                FilledButton.icon(
+                  onPressed: printing ? null : () async {
+                    setDialogState(() => printing = true);
+                    try {
+                      await PhysicalStoreReceipt.printSale(receiptData);
+                      if (dialogContext.mounted) {
+                        Navigator.pop(dialogContext);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Receipt sent to TVS printer.')),
+                        );
+                      }
+                    } catch (error) {
+                      if (dialogContext.mounted) {
+                        setDialogState(() => printing = false);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Receipt printing failed: $error')),
+                        );
+                      }
+                    }
+                  },
+                  icon: printing
+                      ? const SizedBox(width: 16, height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.print_outlined),
+                  label: Text(printing ? 'Printing…' : 'Print Receipt'),
+                ),
+              ],
+            ),
+          );
+        },
       );
       // Return to the product catalogue after the success message is dismissed.
       if (mounted && _cartDrawerOpen) Navigator.of(context).pop();
