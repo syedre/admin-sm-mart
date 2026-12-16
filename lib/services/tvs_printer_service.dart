@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Android bridge for the TVS RP-3230 ABW ESC SDK.
 ///
