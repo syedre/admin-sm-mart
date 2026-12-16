@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/order_invoice.dart';
+import '../services/tvs_printer_service.dart';
 
 final db = Supabase.instance.client;
 const green = Color(0xFF246B45);
@@ -382,6 +383,9 @@ class _OrdersPageState extends State<OrdersPage>{
 
   Future<void> printBill(Map<String, dynamic> order) async {
     try {
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        await TvsPrinterService.ensureConnected(context);
+      }
       await OrderInvoice.printBill(order);
     } catch (e) {
       if (mounted) toast(context, 'Unable to print bill: ${messageOf(e)}', error: true);

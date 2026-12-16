@@ -42,6 +42,11 @@ class MainActivity : FlutterActivity() {
                             withBluetoothPermission(result) { connectPrinter(address, result) }
                         }
                     }
+                    "isConnected" -> result.success(Print.IsOpened())
+                    "openBluetoothSettings" -> {
+                        startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+                        result.success(true)
+                    }
                     "disconnectPrinter" -> disconnectPrinter(result)
                     "printPdf" -> {
                         val bytes = call.argument<ByteArray>("bytes")
