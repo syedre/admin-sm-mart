@@ -111,6 +111,7 @@ class TvsPrinterService {
   }
 
   static Future<void> printPdf(Uint8List pdfBytes) async {
+    debugPrint('[TVS] Sending PDF to Android native printer bridge (${pdfBytes.length} bytes).');
     await _channel.invokeMethod<bool>(
       'printPdf',
       <String, dynamic>{'bytes': pdfBytes},
