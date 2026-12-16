@@ -228,9 +228,45 @@ class MainActivity : FlutterActivity() {
                     matrix,
                     PdfRenderer.Page.RENDER_MODE_FOR_PRINT
                 )
-                val printStatus = Print.PrintBitmap(bitmap, 0, 0)
-                if (printStatus < 0) {
-                    throw IllegalStateException("TVS SDK failed while printing receipt data (code $printStatus).")
+                // The PDF page includes a safety area so Flutter's text
+                // layout cannot clip the final receipt rows. On the final
+                // strip, remove only the unused white tail and retain one
+                // short blank line before the printer's partial cut.
+                val outputBitmap = if (top + currentHeight >= totalHeight) {
+                    var lastContentRow = -1
+                    for (y in currentHeight - 1 downTo 0) {
+                        var hasInk = false
+                        for (x in 0 until targetWidth) {
+                            val pixel = bitmap.getPixel(x, y)
+                            val red = android.graphics.Color.red(pixel)
+                            val green = android.graphics.Color.green(pixel)
+                            val blue = android.graphics.Color.blue(pixel)
+                            if (red < 245 || green < 245 || blue < 245) {
+                                hasInk = true
+                                break
+                            }
+                        }
+                        if (hasInk) {
+                            lastContentRow = y
+                            break
+                        }
+                    }
+                    val keepRows = (lastContentRow + 25).coerceIn(1, currentHeight)
+                    if (keepRows < currentHeight) {
+                        Bitmap.createBitmap(bitmap, 0, 0, targetWidth, keepRows)
+                    } else {
+                        bitmap
+                    }
+                } else {
+                    bitmap
+                }
+                try {
+                    val printStatus = Print.PrintBitmap(outputBitmap, 0, 0)
+                    if (printStatus < 0) {
+                        throw IllegalStateException("TVS SDK failed while printing receipt data (code $printStatus).")
+                    }
+                } finally {
+                    if (outputBitmap !== bitmap) outputBitmap.recycle()
                 }
             } finally {
                 bitmap.recycle()
