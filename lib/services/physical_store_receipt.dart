@@ -51,7 +51,8 @@ class PhysicalStoreReceipt {
       final name = '${item['product_name'] ?? 'Item'} ${item['product_unit'] ?? ''}'.trim();
       return height + 29 + ((name.length / 24).ceil().clamp(1, 20) - 1) * 10;
     });
-    // Reserve space for the 60 × 60 UPI QR code on every physical-store bill.\n    final pageHeight = (310.0 + itemHeight).clamp(350.0, 10000.0).toDouble();
+    // Reserve space for the 60 × 60 UPI QR code on every physical-store bill.
+    final pageHeight = (310.0 + itemHeight).clamp(350.0, 10000.0).toDouble();
 
     pdf.addPage(
       pw.Page(
