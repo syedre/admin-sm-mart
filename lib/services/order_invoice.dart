@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
+
+import 'tvs_printer_service.dart';
 
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
@@ -229,6 +232,10 @@ class OrderInvoice {
 
   static Future<void> printBill(Map<String, dynamic> order) async {
     final bytes = await build(order);
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      await TvsPrinterService.printPdf(bytes);
+      return;
+    }
     await Printing.layoutPdf(
       onLayout: (_) async => bytes,
       name: 'SM-mart-bill-${order['order_number'] ?? 'order'}',

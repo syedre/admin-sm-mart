@@ -1,5 +1,210 @@
 package com.yameentraders.smmartadmin
 
+import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.graphics.Rect
+import android.graphics.pdf.PdfRenderer
+import android.os.Build
+import android.os.ParcelFileDescriptor
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import print.Print
+import java.io.File
+import java.io.FileOutputStream
+import java.util.concurrent.Executors
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    private val channelName = "$channel"
+    private val printerExecutor = Executors.newSingleThreadExecutor()
+    private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingPermissionAction: (() -> Unit)? = null
+    private val bluetoothPermissionRequest = 7104
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getPairedDevices" -> withBluetoothPermission(result) {
+                        runCatching { getPairedDevices() }
+                            .onSuccess { result.success(it) }
+                            .onFailure { result.error("BLUETOOTH_ERROR", it.message, null) }
+                    }
+                    "connectPrinter" -> {
+                        val address = call.argument<String>("address")
+                        if (address.isNullOrBlank()) {
+                            result.error("INVALID_ADDRESS", "Printer Bluetooth address is missing.", null)
+                        } else {
+                            withBluetoothPermission(result) { connectPrinter(address, result) }
+                        }
+                    }
+                    "disconnectPrinter" -> disconnectPrinter(result)
+                    "printPdf" -> {
+                        val bytes = call.argument<ByteArray>("bytes")
+                        if (bytes == null || bytes.isEmpty()) {
+                            result.error("EMPTY_PDF", "The receipt PDF is empty.", null)
+                        } else {
+                            printPdf(bytes, result)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun withBluetoothPermission(result: MethodChannel.Result, action: () -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+        ) {
+            action()
+            return
+        }
+        if (pendingPermissionResult != null) {
+            result.error("PERMISSION_PENDING", "Bluetooth permission request is already in progress.", null)
+            return
+        }
+        pendingPermissionResult = result
+        pendingPermissionAction = action
+        requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT), bluetoothPermissionRequest)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != bluetoothPermissionRequest) return
+        val result = pendingPermissionResult
+        val action = pendingPermissionAction
+        pendingPermissionResult = null
+        pendingPermissionAction = null
+        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            action?.invoke()
+        } else {
+            result?.error("BLUETOOTH_PERMISSION_DENIED", "Allow Nearby devices permission to use the TVS printer.", null)
+        }
+    }
+
+    private fun getPairedDevices(): List<Map<String, String>> {
+        val adapter = BluetoothAdapter.getDefaultAdapter()
+            ?: throw IllegalStateException("This Android device does not support Bluetooth.")
+        if (!adapter.isEnabled) throw IllegalStateException("Turn on Bluetooth to find the paired TVS printer.")
+        return adapter.bondedDevices
+            .map { device ->
+                mapOf("name" to (device.name ?: "Bluetooth device"), "address" to device.address)
+            }
+            .sortedBy { it["name"]?.lowercase() }
+    }
+
+    private fun connectPrinter(address: String, result: MethodChannel.Result) {
+        printerExecutor.execute {
+            try {
+                val adapter = BluetoothAdapter.getDefaultAdapter()
+                    ?: throw IllegalStateException("This Android device does not support Bluetooth.")
+                if (!adapter.isEnabled) throw IllegalStateException("Turn on Bluetooth before connecting.")
+                val device = adapter.getRemoteDevice(address)
+                val status = Print.PortOpen(applicationContext, "Bluetooth,${device.address}")
+                if (status == 0) {
+                    runOnUiThread { result.success(true) }
+                } else {
+                    runOnUiThread {
+                        result.error("PRINTER_CONNECTION_FAILED", "TVS SDK could not connect to ${device.name ?: device.address} (code $status).", status)
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    result.error("PRINTER_CONNECTION_FAILED", error.message ?: "Could not connect to the TVS printer.", null)
+                }
+            }
+        }
+    }
+
+    private fun disconnectPrinter(result: MethodChannel.Result) {
+        printerExecutor.execute {
+            try {
+                val closed = if (Print.IsOpened()) Print.PortClose() else true
+                runOnUiThread { result.success(closed) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    result.error("PRINTER_DISCONNECT_FAILED", error.message ?: "Could not disconnect the TVS printer.", null)
+                }
+            }
+        }
+    }
+
+    private fun printPdf(pdfBytes: ByteArray, result: MethodChannel.Result) {
+        printerExecutor.execute {
+            val pdfFile = File(cacheDir, "tvs_receipt_${System.currentTimeMillis()}.pdf")
+            try {
+                if (!Print.IsOpened()) throw IllegalStateException("Connect the TVS printer before printing.")
+                FileOutputStream(pdfFile).use { it.write(pdfBytes) }
+                val descriptor = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
+                descriptor.use { pfd ->
+                    PdfRenderer(pfd).use { renderer ->
+                        if (renderer.pageCount == 0) throw IllegalArgumentException("The receipt PDF has no pages.")
+                        for (pageIndex in 0 until renderer.pageCount) {
+                            renderer.openPage(pageIndex).use { page -> printPdfPageInStrips(page) }
+                        }
+                    }
+                }
+                val cutStatus = Print.CutPaper(Print.PARTIAL_CUT)
+                if (cutStatus < 0) {
+                    throw IllegalStateException("Receipt printed, but the printer could not cut the paper (code $cutStatus).")
+                }
+                runOnUiThread { result.success(true) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    result.error("PRINTER_PRINT_FAILED", error.message ?: "Could not print the receipt.", null)
+                }
+            } finally {
+                pdfFile.delete()
+            }
+        }
+    }
+
+    private fun printPdfPageInStrips(page: PdfRenderer.Page) {
+        // The 3-inch RP-3230 printable width is 576 dots.
+        val targetWidth = 576
+        val scale = targetWidth.toFloat() / page.width.toFloat()
+        val totalHeight = (page.height * scale).toInt().coerceAtLeast(1)
+        val stripHeight = 1024
+        var top = 0
+        while (top < totalHeight) {
+            val currentHeight = minOf(stripHeight, totalHeight - top)
+            val bitmap = Bitmap.createBitmap(targetWidth, currentHeight, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(android.graphics.Color.WHITE)
+                val matrix = Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(0f, -top.toFloat())
+                }
+                page.render(
+                    bitmap,
+                    Rect(0, 0, targetWidth, currentHeight),
+                    matrix,
+                    PdfRenderer.Page.RENDER_MODE_FOR_PRINT
+                )
+                val printStatus = Print.PrintBitmap(bitmap, 0, 0)
+                if (printStatus < 0) {
+                    throw IllegalStateException("TVS SDK failed while printing receipt data (code $printStatus).")
+                }
+            } finally {
+                bitmap.recycle()
+            }
+            top += currentHeight
+        }
+    }
+
+    override fun onDestroy() {
+        printerExecutor.shutdown()
+        if (Print.IsOpened()) {
+            try { Print.PortClose() } catch (_: Exception) { }
+        }
+        super.onDestroy()
+    }
+}
