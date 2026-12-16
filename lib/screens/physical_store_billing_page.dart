@@ -51,6 +51,7 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
   String _query = '';
   final Set<String> _addingProductIds = {};
   VoidCallback? _drawerRefresh;
+  bool _cartDrawerOpen = false;
 
   void _refreshUi() {
     if (mounted) setState(() {});
@@ -248,6 +249,8 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
           ],
         ),
       );
+      // Return to the product catalogue after the success message is dismissed.
+      if (mounted && _cartDrawerOpen) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
         final message = e is PostgrestException ? e.message : e.toString();
@@ -565,6 +568,8 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
   }
 
   Future<void> _showCartDrawer() async {
+    if (_cartDrawerOpen) return;
+    _cartDrawerOpen = true;
     await showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
@@ -617,6 +622,7 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
       },
     );
     _drawerRefresh = null;
+    _cartDrawerOpen = false;
     if (mounted) setState(() {});
   }
 
