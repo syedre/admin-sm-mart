@@ -189,9 +189,17 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
-                Log.i("TVSPrinter", "PDF image data sent; requesting partial cut")
+                // Send a one-line feed after the final bitmap as an ordered printer command.
+                // The ESC SDK documents PrintBitmap as successful when data is sent, not
+                // when the paper has physically finished printing. Feeding before cutting
+                // keeps the cut command behind the final bitmap in the printer command stream.
+                val feedStatus = Print.PrintAndFeedNLine(1)
+                if (feedStatus == -1) {
+                    throw IllegalStateException("Receipt data was sent, but the printer could not feed the final blank line (code $feedStatus).")
+                }
+                Log.i("TVSPrinter", "Final receipt feed sent; requesting partial cut")
                 val cutStatus = Print.CutPaper(Print.PARTIAL_CUT.toInt())
-                if (cutStatus < 0) {
+                if (cutStatus == -1) {
                     throw IllegalStateException("Receipt printed, but the printer could not cut the paper (code $cutStatus).")
                 }
                 runOnUiThread { result.success(true) }
@@ -254,9 +262,10 @@ class MainActivity : FlutterActivity() {
             scanTop += currentHeight
         }
 
-        // At 576 dots across a 3-inch page, 27 pixels is about one 10pt
-        // blank line. If the page is unexpectedly blank, print a minimal row.
-        val contentEnd = (lastContentRow + 28).coerceIn(1, totalHeight)
+        // Print through the final non-white row only. The one blank line is fed
+        // separately after all bitmap strips, immediately before the paper cut.
+        // This avoids relying on a pixel-padding estimate for the footer spacing.
+        val contentEnd = (lastContentRow + 1).coerceIn(1, totalHeight)
         Log.i(
             "TVSPrinter",
             "Receipt final content row=$lastContentRow; printing $contentEnd/$totalHeight rows"
