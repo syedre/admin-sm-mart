@@ -50,6 +50,12 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
   String _payment = 'cash';
   String _query = '';
   final Set<String> _addingProductIds = {};
+  VoidCallback? _drawerRefresh;
+
+  void _refreshUi() {
+    if (mounted) setState(() {});
+    _drawerRefresh?.call();
+  }
 
   @override
   void initState() {
@@ -165,14 +171,13 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
     final variantId = variant['variant_id'].toString();
     final existing = _cart.where((line) => line.variantId == variantId);
     if (existing.isNotEmpty) {
-      setState(() => existing.first.quantity += 1);
+      _refreshUi();
+      existing.first.quantity += 1;
+      _refreshUi();
       return;
     }
-    setState(() => _cart.add(_CartLine(
-      product: product,
-      variants: variants,
-      selectedVariant: variant,
-    )));
+    _cart.add(_CartLine(product: product, variants: variants, selectedVariant: variant));
+    _refreshUi();
   }
 
   double get _total => _cart.fold(0, (sum, line) => sum + line.lineTotal);
@@ -184,8 +189,9 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
   }
 
   void _removeLine(_CartLine line) {
-    setState(() => _cart.remove(line));
+    _cart.remove(line);
     line.dispose();
+    _refreshUi();
   }
 
   Future<void> _saveSale() async {
@@ -229,7 +235,8 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
       for (final line in _cart) {
         line.dispose();
       }
-      setState(() => _cart.clear());
+      _cart.clear();
+      _refreshUi();
       await _loadProducts();
       if (!mounted) return;
       await showDialog<void>(
@@ -380,7 +387,8 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
                   );
                   return;
                 }
-                setState(() => line.selectVariant(value));
+                line.selectVariant(value);
+                _refreshUi();
               },
             )
           else
@@ -398,7 +406,8 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
               onChanged: (value) {
                 final quantity = double.tryParse(value);
                 if (quantity != null && quantity > 0 && quantity.isFinite) {
-                  setState(() => line.quantity = quantity);
+                  line.quantity = quantity;
+                  _refreshUi();
                 }
               },
             ))),
@@ -407,7 +416,7 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
               controller: line.priceController,
               decoration: const InputDecoration(labelText: 'Rate ₹', isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 9, vertical: 8)),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => _refreshUi(),
             ))),
           ]),
         ],
@@ -422,11 +431,27 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _sectionHeading('Products', '${filtered.length} products available',
-          trailing: IconButton(
-            tooltip: 'Refresh products',
-            onPressed: _loading ? null : _loadProducts,
-            icon: const Icon(Icons.refresh, color: _green),
-          )),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+              tooltip: 'Previous bills',
+              onPressed: _showPreviousBills,
+              icon: const Icon(Icons.history, color: _green),
+            ),
+            IconButton(
+              tooltip: 'Open current bill',
+              onPressed: _cart.isEmpty ? null : _showCartDrawer,
+              icon: Badge(
+                label: Text('${_cart.length}'),
+                isLabelVisible: _cart.isNotEmpty,
+                child: const Icon(Icons.shopping_cart_outlined, color: _green),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Refresh products',
+              onPressed: _loading ? null : _loadProducts,
+              icon: const Icon(Icons.refresh, color: _green),
+            ),
+          ])),
         const SizedBox(height: 10),
         TextField(
           controller: _search,
@@ -481,7 +506,8 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
           trailing: TextButton.icon(
             onPressed: _cart.isEmpty || _saving ? null : () {
               for (final line in _cart) { line.dispose(); }
-              setState(() => _cart.clear());
+              _cart.clear();
+              _refreshUi();
             },
             icon: const Icon(Icons.delete_sweep_outlined, size: 17),
             label: const Text('Clear'),
@@ -523,7 +549,7 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
                 DropdownMenuItem(value: 'card', child: Text('Card')),
                 DropdownMenuItem(value: 'other', child: Text('Other')),
               ],
-              onChanged: _saving ? null : (value) => setState(() => _payment = value ?? 'cash'),
+              onChanged: _saving ? null : (value) { _payment = value ?? 'cash'; _refreshUi(); },
             ),
             const SizedBox(height: 9),
             SizedBox(width: double.infinity, height: 46,
@@ -542,30 +568,155 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
     );
   }
 
-  Future<void> _showCartSheet() async {
-    await showModalBottomSheet<void>(
+  Future<void> _showCartDrawer() async {
+    await showGeneralDialog<void>(
       context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) => Container(
-          height: MediaQuery.of(context).size.height * 0.88,
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-          decoration: const BoxDecoration(
+      barrierDismissible: true,
+      barrierLabel: 'Close current bill',
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        final screenWidth = MediaQuery.sizeOf(dialogContext).width;
+        return Align(
+          alignment: Alignment.centerRight,
+          child: Material(
             color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            elevation: 20,
+            child: SizedBox(
+              width: screenWidth < 560 ? screenWidth : 460,
+              height: double.infinity,
+              child: SafeArea(
+                child: StatefulBuilder(
+                  builder: (context, setDrawerState) {
+                    _drawerRefresh = () {
+                      if (dialogContext.mounted) setDrawerState(() {});
+                    };
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                      child: Column(children: [
+                        Row(children: [
+                          const Expanded(child: Text('Current bill', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+                          IconButton(
+                            tooltip: 'Close bill drawer',
+                            onPressed: () => Navigator.pop(dialogContext),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ]),
+                        const Divider(height: 1),
+                        const SizedBox(height: 10),
+                        Expanded(child: _buildBill()),
+                      ]),
+                    );
+                  },
+                ),
+              ),
+            ),
           ),
-          child: Column(children: [
-            Container(width: 42, height: 4,
-              decoration: BoxDecoration(color: const Color(0xFFD6DED8), borderRadius: BorderRadius.circular(4))),
-            const SizedBox(height: 12),
-            Expanded(child: _buildBill()),
-          ]),
+        );
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final slide = Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero)
+            .chain(CurveTween(curve: Curves.easeOutCubic)).animate(animation);
+        return SlideTransition(position: slide, child: child);
+      },
+    );
+    _drawerRefresh = null;
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _showSaleDetails(Map<String, dynamic> sale) async {
+    try {
+      final rows = await _db.from('physical_store_sale_items')
+          .select('product_name,product_unit,quantity,unit_price,line_total')
+          .eq('sale_id', sale['id'])
+          .order('product_name');
+      final items = List<Map<String, dynamic>>.from(rows);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Bill #${sale['sale_number']}'),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('${sale['created_at'] ?? ''}'),
+              const SizedBox(height: 8),
+              Flexible(child: ListView(
+                shrinkWrap: true,
+                children: items.map((item) => ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(item['product_name']?.toString() ?? 'Product'),
+                  subtitle: Text('${item['quantity']} ${item['product_unit'] ?? ''} × ${_money((item['unit_price'] as num?) ?? 0)}'),
+                  trailing: Text(_money((item['line_total'] as num?) ?? 0)),
+                )).toList(),
+              )),
+              const Divider(),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Text('Paid by: ${(sale['payment_method'] ?? '').toString().toUpperCase()}'),
+                Text(_money((sale['total'] as num?) ?? 0), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18)),
+              ]),
+            ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+        ),
+      );
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not load bill details: $e')),
+      );
+    }
+  }
+
+  Future<void> _showPreviousBills() async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        child: SizedBox(
+          width: 620,
+          height: MediaQuery.sizeOf(dialogContext).height * 0.82,
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(children: [
+              Row(children: [
+                const Expanded(child: Text('Previous bills', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+                IconButton(onPressed: () => Navigator.pop(dialogContext), icon: const Icon(Icons.close)),
+              ]),
+              const Divider(),
+              Expanded(
+                child: FutureBuilder<dynamic>(
+                  future: _db.from('physical_store_sales').select('id,sale_number,total,payment_method,created_at')
+                      .order('created_at', ascending: false).limit(100),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    if (snapshot.hasError) return Center(child: Text('Could not load previous bills: ${snapshot.error}'));
+                    final bills = List<Map<String, dynamic>>.from(snapshot.data ?? []);
+                    if (bills.isEmpty) return const Center(child: Text('No physical-store bills yet.'));
+                    return ListView.separated(
+                      itemCount: bills.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final sale = bills[index];
+                        final created = DateTime.tryParse(sale['created_at']?.toString() ?? '');
+                        return ListTile(
+                          leading: const CircleAvatar(child: Icon(Icons.receipt_long_outlined)),
+                          title: Text('Bill #${sale['sale_number']}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                          subtitle: Text('${created?.toLocal().toString().substring(0, 16) ?? 'Date unavailable'} · ${(sale['payment_method'] ?? '').toString().toUpperCase()}'),
+                          trailing: Text(_money((sale['total'] as num?) ?? 0), style: const TextStyle(fontWeight: FontWeight.w800)),
+                          onTap: () => _showSaleDetails(sale),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ]),
+          ),
         ),
       ),
     );
-    if (mounted) setState(() {});
   }
 
   Widget _buildCartSummaryBar() {
@@ -586,14 +737,14 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
               ],
             )),
             OutlinedButton.icon(
-              onPressed: _cart.isEmpty ? null : _showCartSheet,
+              onPressed: _cart.isEmpty ? null : _showCartDrawer,
               icon: const Icon(Icons.shopping_cart_outlined, size: 18),
               label: const Text('View bill'),
             ),
             const SizedBox(width: 9),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: _green),
-              onPressed: _cart.isEmpty || _saving ? null : _showCartSheet,
+              onPressed: _cart.isEmpty || _saving ? null : _showCartDrawer,
               child: const Text('Checkout'),
             ),
           ]),
@@ -604,49 +755,20 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, constraints) {
-      final wide = constraints.maxWidth >= 680;
-      if (wide) {
-        return Container(
-          color: const Color(0xFFF7F9F7),
-          padding: const EdgeInsets.all(10),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Expanded(
-              flex: 8,
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(14)),
-                child: _buildCatalogue(false),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(14)),
-                child: _buildBill(),
-              ),
-            ),
-          ]),
-        );
-      }
-
-      return Container(
-        color: const Color(0xFFF7F9F7),
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-        child: Column(children: [
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(13)),
-              child: _buildCatalogue(true),
-            ),
+    return Container(
+      color: const Color(0xFFF7F9F7),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+      child: Column(children: [
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(14)),
+            child: _buildCatalogue(false),
           ),
-          const SizedBox(height: 8),
-          _buildCartSummaryBar(),
-        ]),
-      );
-    });
+        ),
+        const SizedBox(height: 8),
+        _buildCartSummaryBar(),
+      ]),
+    );
   }
 }
