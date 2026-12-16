@@ -13,7 +13,6 @@ class _CartLine {
     required this.product,
     required this.variants,
     required this.selectedVariant,
-    this.quantity = 1,
   }) {
     priceController.text = (selectedVariant['price'] ?? 0).toString();
   }
@@ -21,12 +20,12 @@ class _CartLine {
   final Map<String, dynamic> product;
   final List<Map<String, dynamic>> variants;
   Map<String, dynamic> selectedVariant;
-  double quantity;
+  double quantity = 1;
   final TextEditingController priceController = TextEditingController();
 
+  String get variantId => selectedVariant['variant_id'].toString();
   double get price => double.tryParse(priceController.text.trim()) ?? 0;
   double get lineTotal => quantity * price;
-  String get variantId => selectedVariant['variant_id'].toString();
 
   void selectVariant(Map<String, dynamic> variant) {
     selectedVariant = variant;
@@ -37,6 +36,11 @@ class _CartLine {
 }
 
 class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
+  static const _green = Color(0xFF246B45);
+  static const _ink = Color(0xFF17231C);
+  static const _muted = Color(0xFF718078);
+  static const _line = Color(0xFFE5EBE6);
+
   final _db = Supabase.instance.client;
   final _search = TextEditingController();
   final List<_CartLine> _cart = [];
@@ -86,7 +90,6 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
     final productId = product['product_id'].toString();
     if (_addingProductIds.contains(productId)) return;
     setState(() => _addingProductIds.add(productId));
-
     try {
       final rows = await _db
           .from('product_variants')
@@ -94,19 +97,13 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
           .eq('product_id', productId)
           .eq('is_active', true)
           .order('sort_order');
-
       final variants = List<Map<String, dynamic>>.from(rows);
       if (!mounted) return;
-
       if (variants.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('${product['name']} has no active variant and cannot be billed.')),
         );
-        return;
-      }
-
-      // A separate cart line is maintained for each selected variant.
-      if (variants.length == 1) {
+      } else if (variants.length == 1) {
         _insertOrIncrementLine(product, variants, variants.first);
       } else {
         await _chooseVariant(product, variants);
@@ -135,7 +132,7 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
           content: DropdownButtonFormField<Map<String, dynamic>>(
             value: selected,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Variant'),
+            decoration: const InputDecoration(labelText: 'Pack / variant'),
             items: variants.map((variant) {
               final name = variant['variant_name'] ?? variant['unit_label'] ?? 'Variant';
               final unit = variant['unit_label'] ?? '';
@@ -148,24 +145,16 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
             onChanged: (value) => setDialogState(() => selected = value),
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
-            ),
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
             FilledButton(
-              onPressed: selected == null
-                  ? null
-                  : () => Navigator.pop(dialogContext, selected),
+              onPressed: selected == null ? null : () => Navigator.pop(dialogContext, selected),
               child: const Text('Add to bill'),
             ),
           ],
         ),
       ),
     );
-
-    if (result != null && mounted) {
-      _insertOrIncrementLine(product, variants, result);
-    }
+    if (result != null && mounted) _insertOrIncrementLine(product, variants, result);
   }
 
   void _insertOrIncrementLine(
@@ -179,22 +168,20 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
       setState(() => existing.first.quantity += 1);
       return;
     }
-
-    final line = _CartLine(
+    setState(() => _cart.add(_CartLine(
       product: product,
       variants: variants,
       selectedVariant: variant,
-    );
-    setState(() => _cart.add(line));
+    )));
   }
 
-  double get _total =>
-      _cart.fold(0, (sum, line) => sum + line.lineTotal);
-
+  double get _total => _cart.fold(0, (sum, line) => sum + line.lineTotal);
   String _money(num value) => '₹${value.toStringAsFixed(2)}';
 
-  double _available(Map<String, dynamic> product) =>
-      ((product['inventory_quantity'] ?? product['stock_quantity'] ?? 0) as num).toDouble();
+  double _available(Map<String, dynamic> product) {
+    final value = product['inventory_quantity'] ?? product['stock_quantity'] ?? 0;
+    return value is num ? value.toDouble() : 0;
+  }
 
   void _removeLine(_CartLine line) {
     setState(() => _cart.remove(line));
@@ -203,12 +190,9 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
 
   Future<void> _saveSale() async {
     if (_cart.isEmpty || _saving) return;
-
     for (final line in _cart) {
-      if (line.quantity <= 0 ||
-          !line.quantity.isFinite ||
-          line.price < 0 ||
-          !line.price.isFinite ||
+      if (line.quantity <= 0 || !line.quantity.isFinite ||
+          line.price < 0 || !line.price.isFinite ||
           line.priceController.text.trim().isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Enter a valid quantity and price for every item.')),
@@ -231,18 +215,16 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
         params: {
           'p_payment_method': _payment,
           'p_items': _cart.map((line) => {
-                'product_id': line.product['product_id'],
-                'variant_id': line.variantId,
-                'quantity': line.quantity,
-                'unit_price': line.price,
-              }).toList(),
+            'product_id': line.product['product_id'],
+            'variant_id': line.variantId,
+            'quantity': line.quantity,
+            'unit_price': line.price,
+          }).toList(),
         },
       );
-
       final result = (response as List).first as Map;
       final number = result['sale_number'];
       final total = (result['total'] as num).toDouble();
-
       if (!mounted) return;
       for (final line in _cart) {
         line.dispose();
@@ -250,17 +232,13 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
       setState(() => _cart.clear());
       await _loadProducts();
       if (!mounted) return;
-
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('Bill created'),
           content: Text('Sale #$number\nTotal: ${_money(total)}\nStock has been updated.'),
           actions: [
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Done'),
-            ),
+            FilledButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
           ],
         ),
       );
@@ -276,199 +254,269 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
     }
   }
 
-  Widget _buildCartLine(_CartLine line) {
-    final variant = line.selectedVariant;
-    final variantName = variant['variant_name'] ?? variant['unit_label'] ?? 'Variant';
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Column(
+  Widget _sectionHeading(String title, String subtitle, {Widget? trailing}) {
+    return Row(
+      children: [
+        Expanded(child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    line.product['name'] ?? 'Product',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Remove item',
-                  onPressed: () => _removeLine(line),
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ],
-            ),
-            if (line.variants.length > 1)
-              DropdownButtonFormField<Map<String, dynamic>>(
-                value: line.selectedVariant,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Variant'),
-                items: line.variants.map((item) {
-                  final name = item['variant_name'] ?? item['unit_label'] ?? 'Variant';
-                  final unit = item['unit_label'] ?? '';
-                  return DropdownMenuItem(
-                    value: item,
-                    child: Text('$name · $unit', overflow: TextOverflow.ellipsis),
-                  );
-                }).toList(),
-                onChanged: _saving
-                    ? null
-                    : (value) {
-                        if (value == null) return;
-                        final alreadyInCart = _cart.any(
-                          (other) => !identical(other, line) && other.variantId == value['variant_id'].toString(),
-                        );
-                        if (alreadyInCart) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('That variant is already in the bill. Update its existing line instead.')),
-                          );
-                          return;
-                        }
-                        setState(() => line.selectVariant(value));
-                      },
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  '$variantName · ${variant['unit_label'] ?? ''}',
-                  style: const TextStyle(color: Colors.black54),
-                ),
-              ),
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    key: ValueKey('quantity-${line.variantId}'),
-                    initialValue: line.quantity.toString(),
-                    decoration: const InputDecoration(labelText: 'Quantity'),
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (value) {
-                      final quantity = double.tryParse(value);
-                      if (quantity != null && quantity > 0 && quantity.isFinite) {
-                        setState(() => line.quantity = quantity);
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: line.priceController,
-                    decoration: const InputDecoration(labelText: 'Price per unit ₹'),
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-              ],
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                'Line total: ${_money(line.lineTotal)}',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
+            Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _ink)),
+            const SizedBox(height: 2),
+            Text(subtitle, style: const TextStyle(fontSize: 12, color: _muted)),
           ],
+        )),
+        if (trailing != null) trailing,
+      ],
+    );
+  }
+
+  Widget _productTile(Map<String, dynamic> product) {
+    final productId = product['product_id'].toString();
+    final adding = _addingProductIds.contains(productId);
+    final stock = _available(product);
+    final price = (product['price'] as num?) ?? 0;
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: adding ? null : () => _addProduct(product),
+        child: Container(
+          padding: const EdgeInsets.all(11),
+          decoration: BoxDecoration(
+            border: Border.all(color: _line),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: stock > 0 ? const Color(0xFFEAF4ED) : const Color(0xFFFFF0E8),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      stock > 0 ? 'Stock: ${stock.toStringAsFixed(stock % 1 == 0 ? 0 : 2)}' : 'Out of stock',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700,
+                        color: stock > 0 ? _green : const Color(0xFFB45309)),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                product['name']?.toString() ?? 'Product',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 13, height: 1.15, fontWeight: FontWeight.w700, color: _ink),
+              ),
+              const SizedBox(height: 4),
+              Text('${product['unit'] ?? ''}', maxLines: 1,
+                style: const TextStyle(fontSize: 10, color: _muted)),
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  Expanded(child: Text(_money(price),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _green))),
+                  if (adding)
+                    const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  else
+                    const Icon(Icons.add_circle, size: 22, color: _green),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final products = _products
-        .where((product) => (product['name'] ?? '').toString().toLowerCase().contains(_query.toLowerCase()))
-        .toList();
+  Widget _cartLine(_CartLine line) {
+    final variant = line.selectedVariant;
+    final variantLabel = '${variant['variant_name'] ?? 'Variant'} · ${variant['unit_label'] ?? ''}';
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _line))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Expanded(child: Text(line.product['name']?.toString() ?? 'Product',
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: _ink))),
+            Text(_money(line.lineTotal), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+              padding: EdgeInsets.zero,
+              tooltip: 'Remove',
+              onPressed: _saving ? null : () => _removeLine(line),
+              icon: const Icon(Icons.close, size: 17, color: _muted),
+            ),
+          ]),
+          if (line.variants.length > 1)
+            DropdownButtonFormField<Map<String, dynamic>>(
+              value: line.selectedVariant,
+              isDense: true,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Variant', contentPadding: EdgeInsets.symmetric(horizontal: 9, vertical: 7)),
+              items: line.variants.map((item) => DropdownMenuItem(
+                value: item,
+                child: Text('${item['variant_name'] ?? item['unit_label'] ?? 'Variant'} · ${item['unit_label'] ?? ''}',
+                  overflow: TextOverflow.ellipsis),
+              )).toList(),
+              onChanged: _saving ? null : (value) {
+                if (value == null) return;
+                final duplicate = _cart.any((other) => !identical(other, line) && other.variantId == value['variant_id'].toString());
+                if (duplicate) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('That variant is already in the bill.')),
+                  );
+                  return;
+                }
+                setState(() => line.selectVariant(value));
+              },
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Text(variantLabel, style: const TextStyle(fontSize: 11, color: _muted)),
+            ),
+          const SizedBox(height: 5),
+          Row(children: [
+            Expanded(child: SizedBox(height: 39, child: TextFormField(
+              key: ValueKey('qty-${line.variantId}'),
+              initialValue: line.quantity.toString(),
+              decoration: const InputDecoration(labelText: 'Qty', isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 9, vertical: 8)),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (value) {
+                final quantity = double.tryParse(value);
+                if (quantity != null && quantity > 0 && quantity.isFinite) {
+                  setState(() => line.quantity = quantity);
+                }
+              },
+            ))),
+            const SizedBox(width: 8),
+            Expanded(flex: 2, child: SizedBox(height: 39, child: TextField(
+              controller: line.priceController,
+              decoration: const InputDecoration(labelText: 'Rate ₹', isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 9, vertical: 8)),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => setState(() {}),
+            ))),
+          ]),
+        ],
+      ),
+    );
+  }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final wide = constraints.maxWidth > 760;
-        final catalogue = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TextField(
-              controller: _search,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                labelText: 'Search products',
-              ),
-              onChanged: (value) => setState(() => _query = value),
+  Widget _buildCatalogue(bool compact) {
+    final filtered = _products.where((product) =>
+      (product['name'] ?? '').toString().toLowerCase().contains(_query.toLowerCase())).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionHeading('Products', '${filtered.length} products available',
+          trailing: IconButton(
+            tooltip: 'Refresh products',
+            onPressed: _loading ? null : _loadProducts,
+            icon: const Icon(Icons.refresh, color: _green),
+          )),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _search,
+          decoration: InputDecoration(
+            hintText: 'Search by product name…',
+            prefixIcon: const Icon(Icons.search, size: 20),
+            suffixIcon: _query.isEmpty ? null : IconButton(
+              onPressed: () { _search.clear(); setState(() => _query = ''); },
+              icon: const Icon(Icons.close, size: 18),
             ),
-            const SizedBox(height: 10),
-            if (_loading)
-              const Center(child: CircularProgressIndicator())
-            else
-              Expanded(
-                child: products.isEmpty
-                    ? const Center(child: Text('No matching products.'))
-                    : ListView.builder(
-                        itemCount: products.length,
-                        itemBuilder: (context, index) {
-                          final product = products[index];
-                          final productId = product['product_id'].toString();
-                          final adding = _addingProductIds.contains(productId);
-                          return Card(
-                            child: ListTile(
-                              title: Text(
-                                product['name'] ?? 'Product',
-                                style: const TextStyle(fontWeight: FontWeight.w700),
-                              ),
-                              subtitle: Text(
-                                '${product['unit'] ?? ''} · Stock: ${_available(product)} · Catalogue price ${_money((product['price'] as num?) ?? 0)}',
-                              ),
-                              trailing: adding
-                                  ? const SizedBox(
-                                      width: 22,
-                                      height: 22,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : IconButton(
-                                      onPressed: () => _addProduct(product),
-                                      icon: const Icon(Icons.add_circle, color: Color(0xFF246B45)),
-                                    ),
-                            ),
-                          );
-                        },
-                      ),
-              ),
-          ],
-        );
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: _line)),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(11), borderSide: const BorderSide(color: _line)),
+          ),
+          onChanged: (value) => setState(() => _query = value),
+        ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : filtered.isEmpty
+              ? const Center(child: Text('No matching products.'))
+              : LayoutBuilder(builder: (context, constraints) {
+                  final columns = constraints.maxWidth >= 1000 ? 5
+                    : constraints.maxWidth >= 720 ? 4
+                    : constraints.maxWidth >= 470 ? 3 : 2;
+                  final ratio = compact ? 1.12 : 1.08;
+                  return GridView.builder(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    itemCount: filtered.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      crossAxisSpacing: 9,
+                      mainAxisSpacing: 9,
+                      childAspectRatio: ratio,
+                    ),
+                    itemBuilder: (context, index) => _productTile(filtered[index]),
+                  );
+                }),
+        ),
+      ],
+    );
+  }
 
-        final bill = Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Current bill',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: _cart.isEmpty
-                  ? const Center(child: Text('Add products to start a bill.'))
-                  : ListView(children: _cart.map(_buildCartLine).toList()),
-            ),
-            const Divider(),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('TOTAL', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                Text(
-                  _money(_total),
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    color: Color(0xFF246B45),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
+  Widget _buildBill() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _sectionHeading('Current bill', '${_cart.length} line items',
+          trailing: TextButton.icon(
+            onPressed: _cart.isEmpty || _saving ? null : () {
+              for (final line in _cart) { line.dispose(); }
+              setState(() => _cart.clear());
+            },
+            icon: const Icon(Icons.delete_sweep_outlined, size: 17),
+            label: const Text('Clear'),
+          )),
+        const SizedBox(height: 7),
+        Expanded(
+          child: _cart.isEmpty
+            ? Container(
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: const Color(0xFFF7FAF7), borderRadius: BorderRadius.circular(12)),
+                child: const Column(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.shopping_cart_outlined, size: 34, color: Color(0xFF9AA89F)),
+                  SizedBox(height: 8),
+                  Text('Tap a product to add it here', style: TextStyle(color: _muted, fontSize: 12)),
+                ]),
+              )
+            : ListView.builder(
+                itemCount: _cart.length,
+                itemBuilder: (context, index) => _cartLine(_cart[index]),
+              ),
+        ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: const Color(0xFFF4F8F4), borderRadius: BorderRadius.circular(12)),
+          child: Column(children: [
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              const Text('TOTAL', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _ink)),
+              Text(_money(_total), style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: _green)),
+            ]),
+            const SizedBox(height: 9),
             DropdownButtonFormField<String>(
               value: _payment,
-              decoration: const InputDecoration(labelText: 'Payment method'),
+              isDense: true,
+              decoration: const InputDecoration(labelText: 'Payment method', contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 9)),
               items: const [
                 DropdownMenuItem(value: 'cash', child: Text('Cash')),
                 DropdownMenuItem(value: 'upi', child: Text('UPI')),
@@ -477,40 +525,76 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
               ],
               onChanged: _saving ? null : (value) => setState(() => _payment = value ?? 'cash'),
             ),
-            const SizedBox(height: 10),
-            FilledButton.icon(
-              onPressed: _saving || _cart.isEmpty ? null : _saveSale,
-              icon: const Icon(Icons.check_circle_outline),
-              label: Text(_saving ? 'Creating bill…' : 'Create bill'),
+            const SizedBox(height: 9),
+            SizedBox(width: double.infinity, height: 46,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: _green),
+                onPressed: _saving || _cart.isEmpty ? null : _saveSale,
+                icon: _saving
+                  ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.receipt_long),
+                label: Text(_saving ? 'Creating bill…' : 'Complete sale'),
+              ),
             ),
-          ],
-        );
-
-        if (wide) {
-          return Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(flex: 3, child: catalogue),
-                const SizedBox(width: 18),
-                Expanded(flex: 2, child: bill),
-              ],
-            ),
-          );
-        }
-
-        return Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              Expanded(flex: 3, child: catalogue),
-              const SizedBox(height: 14),
-              Expanded(flex: 4, child: bill),
-            ],
-          ),
-        );
-      },
+          ]),
+        ),
+      ],
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final wide = constraints.maxWidth >= 850;
+      if (wide) {
+        return Container(
+          color: const Color(0xFFF7F9F7),
+          padding: const EdgeInsets.all(14),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(
+              flex: 7,
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(15)),
+                child: _buildCatalogue(false),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              flex: 4,
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(15)),
+                child: _buildBill(),
+              ),
+            ),
+          ]),
+        );
+      }
+
+      return Container(
+        color: const Color(0xFFF7F9F7),
+        padding: const EdgeInsets.all(10),
+        child: Column(children: [
+          Expanded(
+            flex: 6,
+            child: Container(
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(13)),
+              child: _buildCatalogue(true),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            flex: 5,
+            child: Container(
+              padding: const EdgeInsets.all(11),
+              decoration: BoxDecoration(color: Colors.white, border: Border.all(color: _line), borderRadius: BorderRadius.circular(13)),
+              child: _buildBill(),
+            ),
+          ),
+        ]),
+      );
+    });
   }
 }
