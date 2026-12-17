@@ -478,7 +478,7 @@ class _DailyBusinessTrackerSheetState extends State<_DailyBusinessTrackerSheet> 
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
       final start = _startDate, end = _endDate;
-      final startIso = start.toIso8601String(), endIso = end.toIso8601String();
+      final startIso = start.toUtc().toIso8601String(), endIso = end.toUtc().toIso8601String();
       final startDate = DateFormat('yyyy-MM-dd').format(start), endDate = DateFormat('yyyy-MM-dd').format(end);
       final ordersResponse = await _db.from('orders').select('status,total_cents,created_at').gte('created_at', startIso).lt('created_at', endIso);
       final posResponse = await _db.from('physical_store_sales').select('total,created_at').gte('created_at', startIso).lt('created_at', endIso);
