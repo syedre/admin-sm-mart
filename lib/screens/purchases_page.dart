@@ -240,7 +240,12 @@ class _PurchasesPageState extends State<PurchasesPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Purchases / Add Stock')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
 
     final product = _product;
     final variant = _variant;
@@ -248,10 +253,24 @@ class _PurchasesPageState extends State<PurchasesPage> {
     final unit = product?['inventory_unit']?.toString() ?? 'unit';
     final cost = double.tryParse(_unitCost.text.trim());
 
-    return RefreshIndicator(
-      onRefresh: load,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Purchases / Add Stock'),
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ),
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: RefreshIndicator(
+          onRefresh: load,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              16, 16, 16, 28 + MediaQuery.viewInsetsOf(context).bottom,
+            ),
         children: [
           const Text(
             'Purchases',
@@ -328,6 +347,8 @@ class _PurchasesPageState extends State<PurchasesPage> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: _quantity,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => FocusScope.of(context).unfocus(),
                     enabled: !_saving,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
@@ -339,6 +360,8 @@ class _PurchasesPageState extends State<PurchasesPage> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: _supplier,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => FocusScope.of(context).unfocus(),
                     enabled: !_saving,
                     textCapitalization: TextCapitalization.words,
                     decoration: const InputDecoration(
@@ -349,6 +372,8 @@ class _PurchasesPageState extends State<PurchasesPage> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: _invoice,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => FocusScope.of(context).unfocus(),
                     enabled: !_saving,
                     decoration: const InputDecoration(
                       labelText: 'Invoice number (optional)',
@@ -371,6 +396,8 @@ class _PurchasesPageState extends State<PurchasesPage> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: _unitCost,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => FocusScope.of(context).unfocus(),
                     enabled: !_saving,
                     keyboardType:
                         const TextInputType.numberWithOptions(decimal: true),
@@ -383,6 +410,8 @@ class _PurchasesPageState extends State<PurchasesPage> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: _notes,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => FocusScope.of(context).unfocus(),
                     enabled: !_saving,
                     maxLines: 2,
                     decoration: const InputDecoration(
@@ -508,7 +537,9 @@ class _PurchasesPageState extends State<PurchasesPage> {
                 ),
               );
             }),
-        ],
+          ],
+          ),
+        ),
       ),
     );
   }
