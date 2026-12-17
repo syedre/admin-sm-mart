@@ -242,7 +242,7 @@ class _PurchasesPageState extends State<PurchasesPage> {
   Widget build(BuildContext context) {
     if (_loading) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Purchases / Add Stock')),
+        appBar: AppBar(title: const Text('Purchases')),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
@@ -253,25 +253,35 @@ class _PurchasesPageState extends State<PurchasesPage> {
     final unit = product?['inventory_unit']?.toString() ?? 'unit';
     final cost = double.tryParse(_unitCost.text.trim());
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Purchases / Add Stock'),
-        leading: IconButton(
-          tooltip: 'Back',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Purchases'),
+          leading: IconButton(
+            tooltip: 'Back',
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          bottom: const TabBar(
+            tabs: [
+              Tab(icon: Icon(Icons.add_shopping_cart_outlined), text: 'Add New Purchase'),
+              Tab(icon: Icon(Icons.history), text: 'Purchase History'),
+            ],
+          ),
         ),
-      ),
-      body: GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () => FocusScope.of(context).unfocus(),
-        child: RefreshIndicator(
-          onRefresh: load,
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              16, 16, 16, 28 + MediaQuery.viewInsetsOf(context).bottom,
-            ),
-        children: [
+        body: TabBarView(
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => FocusScope.of(context).unfocus(),
+              child: RefreshIndicator(
+                onRefresh: load,
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    16, 16, 16, 28 + MediaQuery.viewInsetsOf(context).bottom,
+                  ),
+                  children: [
           const Text(
             'Purchases',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
@@ -471,7 +481,15 @@ class _PurchasesPageState extends State<PurchasesPage> {
               ),
             ),
           ),
-          const SizedBox(height: 20),
+                  ],
+                ),
+              ),
+            ),
+            RefreshIndicator(
+              onRefresh: load,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+                children: [
           Row(
             children: [
               const Expanded(
@@ -537,8 +555,10 @@ class _PurchasesPageState extends State<PurchasesPage> {
                 ),
               );
             }),
+                ],
+              ),
+            ),
           ],
-          ),
         ),
       ),
     );
