@@ -56,6 +56,11 @@ class _AdminShellState extends State<AdminShell> {
     NavigationDestination(icon: Icon(Icons.point_of_sale_outlined), selectedIcon: Icon(Icons.point_of_sale), label: 'Billing'),
   ];
 
+  void _openBusinessTracker() {
+    showModalBottomSheet<void>(context: context, isScrollControlled: true, useSafeArea: true,
+      backgroundColor: Colors.transparent, builder: (_) => const _DailyBusinessTrackerSheet());
+  }
+
   @override
   Widget build(BuildContext context) {
     final titles = ['Overview', 'Catalogue', 'Orders', 'Pack sizes', 'Delivery', 'Shop settings', 'Physical-store billing'];
@@ -114,6 +119,7 @@ class _AdminShellState extends State<AdminShell> {
             onOpenOrders: () => setState(() => _index = 2),
             onOpenProducts: () => setState(() => _index = 1),
             onOpenDelivery: () => setState(() => _index = 4),
+            onOpenBusinessTracker: _openBusinessTracker,
           ),
           CataloguePage(key: ValueKey(_catalogueRefreshKey)),
           OrdersPage(
@@ -144,10 +150,11 @@ class _AdminShellState extends State<AdminShell> {
 }
 
 class _OverviewPage extends StatefulWidget {
-  const _OverviewPage({required this.onOpenOrders, required this.onOpenProducts, required this.onOpenDelivery});
+  const _OverviewPage({required this.onOpenOrders, required this.onOpenProducts, required this.onOpenDelivery, required this.onOpenBusinessTracker});
   final VoidCallback onOpenOrders;
   final VoidCallback onOpenProducts;
   final VoidCallback onOpenDelivery;
+  final VoidCallback onOpenBusinessTracker;
   @override
   State<_OverviewPage> createState() => _OverviewPageState();
 }
@@ -262,6 +269,15 @@ class _OverviewPageState extends State<_OverviewPage> {
               _DashboardMetric(label: 'Out for delivery', value: _outForDelivery.toString(), note: 'Currently with partners', icon: Icons.delivery_dining_rounded, tint: const Color(0xFFF1ECFA), onTap: widget.onOpenDelivery),
             ],
           ),
+          const SizedBox(height: 14),
+          SizedBox(width: double.infinity, child: FilledButton.icon(
+            onPressed: widget.onOpenBusinessTracker,
+            icon: const Icon(Icons.analytics_outlined),
+            label: const Text('Daily Business Tracker'),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF246B45),
+              padding: const EdgeInsets.symmetric(vertical: 15),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+          )),
           const SizedBox(height: 22),
           _DashboardHeading(title: 'Order activity', subtitle: 'Orders by their current stage', action: 'View all', onTap: widget.onOpenOrders),
           const SizedBox(height: 10),
@@ -419,4 +435,148 @@ class _ErrorCard extends StatelessWidget {
   final String message;
   @override
   Widget build(BuildContext context) => Card(color: const Color(0xFFFFF1F0), child: Padding(padding: const EdgeInsets.all(14), child: Text(message, style: const TextStyle(color: Colors.red))));
+}
+
+
+class _DailyBusinessTrackerSheet extends StatefulWidget {
+  const _DailyBusinessTrackerSheet();
+  @override
+  State<_DailyBusinessTrackerSheet> createState() => _DailyBusinessTrackerSheetState();
+}
+class _DailyBusinessTrackerSheetState extends State<_DailyBusinessTrackerSheet> {
+  final _db = Supabase.instance.client;
+  static const _muted = Color(0xFF68736B);
+  String _range = 'Today';
+  bool _loading = true;
+  String? _error;
+  double _completedOnline = 0, _completedPos = 0, _pendingValue = 0, _purchaseValue = 0;
+  int _completedOnlineCount = 0, _completedPosCount = 0, _pendingCount = 0, _purchaseCount = 0;
+  double _stockPurchased = 0, _stockOnline = 0, _stockPhysical = 0, _stockRestored = 0, _stockAdjusted = 0;
+
+  DateTime get _startDate {
+    final now = DateTime.now(), today = DateTime(now.year, now.month, now.day);
+    switch (_range) {
+      case 'Yesterday': return today.subtract(const Duration(days: 1));
+      case 'Last 7 days': return today.subtract(const Duration(days: 6));
+      case 'This month': return DateTime(now.year, now.month, 1);
+      default: return today;
+    }
+  }
+  DateTime get _endDate {
+    final now = DateTime.now(), today = DateTime(now.year, now.month, now.day);
+    return _range == 'Today' || _range == 'Yesterday' ? _startDate.add(const Duration(days: 1)) : today.add(const Duration(days: 1));
+  }
+  String get _rangeLabel {
+    final first = DateFormat('d MMM yyyy').format(_startDate);
+    if (_range == 'Today' || _range == 'Yesterday') return first;
+    return first + ' – ' + DateFormat('d MMM yyyy').format(_endDate.subtract(const Duration(days: 1)));
+  }
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load() async {
+    if (mounted) setState(() { _loading = true; _error = null; });
+    try {
+      final start = _startDate, end = _endDate;
+      final startIso = start.toIso8601String(), endIso = end.toIso8601String();
+      final startDate = DateFormat('yyyy-MM-dd').format(start), endDate = DateFormat('yyyy-MM-dd').format(end);
+      final ordersResponse = await _db.from('orders').select('status,total_cents,created_at').gte('created_at', startIso).lt('created_at', endIso);
+      final posResponse = await _db.from('physical_store_sales').select('total,created_at').gte('created_at', startIso).lt('created_at', endIso);
+      final purchasesResponse = await _db.from('inventory_purchases').select('total_cost,purchase_date').gte('purchase_date', startDate).lt('purchase_date', endDate);
+      final movementResponse = await _db.from('inventory_transactions').select('transaction_type,quantity_change,created_at').gte('created_at', startIso).lt('created_at', endIso);
+      final orders = List<Map<String, dynamic>>.from(ordersResponse);
+      final pos = List<Map<String, dynamic>>.from(posResponse);
+      final purchases = List<Map<String, dynamic>>.from(purchasesResponse);
+      final movements = List<Map<String, dynamic>>.from(movementResponse);
+      final completed = orders.where((o) => o['status'] == 'delivered').toList();
+      final pending = orders.where((o) => !['delivered', 'cancelled'].contains(o['status'])).toList();
+      _completedOnlineCount = completed.length;
+      _completedOnline = completed.fold<double>(0, (sum, o) => sum + (((o['total_cents'] as num?) ?? 0).toDouble() / 100));
+      _completedPosCount = pos.length;
+      _completedPos = pos.fold<double>(0, (sum, sale) => sum + ((sale['total'] as num?)?.toDouble() ?? 0));
+      _pendingCount = pending.length;
+      _pendingValue = pending.fold<double>(0, (sum, o) => sum + (((o['total_cents'] as num?) ?? 0).toDouble() / 100));
+      _purchaseCount = purchases.length;
+      _purchaseValue = purchases.fold<double>(0, (sum, p) => sum + ((p['total_cost'] as num?)?.toDouble() ?? 0));
+      _stockPurchased = 0; _stockOnline = 0; _stockPhysical = 0; _stockRestored = 0; _stockAdjusted = 0;
+      for (final movement in movements) {
+        final quantity = (movement['quantity_change'] as num?)?.toDouble() ?? 0;
+        switch (movement['transaction_type']) {
+          case 'purchase': _stockPurchased += quantity; break;
+          case 'online_order': _stockOnline += quantity.abs(); break;
+          case 'physical_sale': _stockPhysical += quantity.abs(); break;
+          case 'cancellation_restore': _stockRestored += quantity; break;
+          case 'adjustment': _stockAdjusted += quantity; break;
+        }
+      }
+    } catch (e) { _error = e is PostgrestException ? e.message : e.toString(); }
+    if (mounted) setState(() => _loading = false);
+  }
+  String _money(num value) => NumberFormat.currency(locale: 'en_IN', symbol: '₹', decimalDigits: 2).format(value);
+  Widget _metric(String title, String amount, String detail, IconData icon, {Color color = const Color(0xFF246B45)}) => Card(
+    child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
+      Container(width: 42, height: 42, decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: color)),
+      const SizedBox(width: 12),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontSize: 12, color: _muted)),
+        const SizedBox(height: 3), Text(amount, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 2), Text(detail, style: const TextStyle(fontSize: 11, color: _muted)),
+      ])),
+    ])),
+  );
+  Widget _stockRow(String label, double quantity, {bool negative = false}) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 7),
+    child: Row(children: [
+      Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
+      Text((negative ? '−' : '+') + NumberFormat('#,##0.###').format(quantity), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+    ]),
+  );
+  @override
+  Widget build(BuildContext context) => FractionallySizedBox(heightFactor: 0.92, child: Material(
+    color: Theme.of(context).scaffoldBackgroundColor,
+    borderRadius: const BorderRadius.vertical(top: Radius.circular(24)), clipBehavior: Clip.antiAlias,
+    child: Column(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(18, 12, 10, 8), child: Row(children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Daily Business Tracker', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+          Text(_rangeLabel, style: const TextStyle(fontSize: 11, color: _muted)),
+        ])),
+        IconButton(onPressed: _load, tooltip: 'Refresh tracker', icon: const Icon(Icons.refresh)),
+        IconButton(onPressed: () => Navigator.of(context).pop(), tooltip: 'Close', icon: const Icon(Icons.close)),
+      ])),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6), child: DropdownButtonFormField<String>(
+        value: _range,
+        decoration: const InputDecoration(labelText: 'Report period', border: OutlineInputBorder(), contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
+        items: const ['Today', 'Yesterday', 'Last 7 days', 'This month'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+        onChanged: (value) { if (value != null) setState(() => _range = value); _load(); },
+      )),
+      Expanded(child: _loading ? const Center(child: CircularProgressIndicator()) : RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 28), children: [
+          if (_error != null) Card(color: const Color(0xFFFFF1F0), child: Padding(padding: const EdgeInsets.all(12), child: Text(_error!, style: const TextStyle(color: Colors.red)))),
+          const Text('SALES', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1, color: _muted)),
+          const SizedBox(height: 8),
+          _metric('Completed sales', _money(_completedOnline + _completedPos), 'Online delivered + physical-store bills', Icons.task_alt_outlined),
+          Padding(padding: const EdgeInsets.only(left: 12, bottom: 8), child: Text('Online: ' + _money(_completedOnline) + ' (' + _completedOnlineCount.toString() + ')   ·   Physical: ' + _money(_completedPos) + ' (' + _completedPosCount.toString() + ')', style: const TextStyle(fontSize: 11, color: _muted))),
+          _metric('Pending order value', _money(_pendingValue), _pendingCount.toString() + ' placed / in-progress online orders · excludes cancelled', Icons.pending_actions_outlined, color: const Color(0xFFB7791F)),
+          const SizedBox(height: 18),
+          const Text('PURCHASES', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1, color: _muted)),
+          const SizedBox(height: 8),
+          _metric('Purchase total', _money(_purchaseValue), _purchaseCount.toString() + ' supplier purchase records', Icons.shopping_bag_outlined, color: const Color(0xFF2563A6)),
+          const SizedBox(height: 18),
+          const Text('STOCK MOVEMENT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1, color: _muted)),
+          const SizedBox(height: 8),
+          Card(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7), child: Column(children: [
+            _stockRow('Purchases received', _stockPurchased), const Divider(height: 1),
+            _stockRow('Online orders', _stockOnline, negative: true), const Divider(height: 1),
+            _stockRow('Physical-store sales', _stockPhysical, negative: true), const Divider(height: 1),
+            _stockRow('Cancellation restores', _stockRestored), const Divider(height: 1),
+            _stockRow('Adjustments (net)', _stockAdjusted),
+            const SizedBox(height: 5),
+            const Text('Quantities are shown in each product’s base inventory unit. Only movements recorded in inventory_transactions are included.', style: TextStyle(fontSize: 10, color: _muted)),
+          ]))),
+        ]),
+      )),
+    ]),
+  ));
 }
