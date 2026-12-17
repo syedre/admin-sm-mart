@@ -22,6 +22,7 @@ class AdminShell extends StatefulWidget {
 class _AdminShellState extends State<AdminShell> {
   int _index = 0;
   int _ordersRefreshKey = 0;
+  int _catalogueRefreshKey = 0;
   String? _openedOrderId;
   String? _openedOrderNumber;
 
@@ -74,9 +75,14 @@ class _AdminShellState extends State<AdminShell> {
           ),
           IconButton(
             tooltip: 'Purchases / Add Stock',
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const PurchasesPage()),
-            ),
+            onPressed: () async {
+              await Navigator.of(context).push<bool>(
+                MaterialPageRoute(builder: (_) => const PurchasesPage()),
+              );
+              if (mounted) {
+                setState(() => _catalogueRefreshKey++);
+              }
+            },
             icon: const Icon(Icons.add_shopping_cart_outlined),
           ),
           IconButton(tooltip: 'Refresh', onPressed: () => setState(() => _ordersRefreshKey++), icon: const Icon(Icons.refresh)),
@@ -109,7 +115,7 @@ class _AdminShellState extends State<AdminShell> {
             onOpenProducts: () => setState(() => _index = 1),
             onOpenDelivery: () => setState(() => _index = 4),
           ),
-          const CataloguePage(),
+          CataloguePage(key: ValueKey(_catalogueRefreshKey)),
           OrdersPage(
             key: ValueKey(_ordersRefreshKey),
             initialOrderId: _openedOrderId,
