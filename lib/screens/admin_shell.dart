@@ -9,6 +9,7 @@ import 'mobile_delivery_page.dart';
 import 'theme_settings_page.dart';
 import 'users_page.dart';
 import 'printer_settings_page.dart';
+import 'purchases_page.dart';
 import '../services/admin_push_notifications.dart';
 
 class AdminShell extends StatefulWidget {
@@ -70,6 +71,13 @@ class _AdminShellState extends State<AdminShell> {
               MaterialPageRoute(builder: (_) => const PrinterSettingsPage()),
             ),
             icon: const Icon(Icons.print_outlined),
+          ),
+          IconButton(
+            tooltip: 'Purchases / Add Stock',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const PurchasesPage()),
+            ),
+            icon: const Icon(Icons.add_shopping_cart_outlined),
           ),
           IconButton(tooltip: 'Refresh', onPressed: () => setState(() => _ordersRefreshKey++), icon: const Icon(Icons.refresh)),
           IconButton(
