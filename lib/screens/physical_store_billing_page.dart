@@ -112,10 +112,8 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('${product['name']} has no active variant and cannot be billed.')),
         );
-      } else if (variants.length == 1) {
-        _insertOrIncrementLine(product, variants, variants.first);
       } else {
-        await _chooseVariant(product, variants);
+        await _configureProduct(product, variants);
       }
     } catch (e) {
       if (mounted) {
@@ -128,57 +126,160 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
     }
   }
 
-  Future<void> _chooseVariant(
+
+  Future<void> _configureProduct(
     Map<String, dynamic> product,
     List<Map<String, dynamic>> variants,
   ) async {
     Map<String, dynamic>? selected = variants.first;
+    final quantityController = TextEditingController(text: '1');
+    final priceController = TextEditingController(
+      text: ((selected['price'] as num?) ?? 0).toString(),
+    );
+    double quantity = 1;
+    double price = (selected['price'] as num?)?.toDouble() ?? 0;
+
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: Text('Select ${product['name']} variant'),
-          content: DropdownButtonFormField<Map<String, dynamic>>(
-            value: selected,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Pack / variant'),
-            items: variants.map((variant) {
-              final name = variant['variant_name'] ?? variant['unit_label'] ?? 'Variant';
-              final unit = variant['unit_label'] ?? '';
-              final price = (variant['price'] as num?)?.toStringAsFixed(2) ?? '0.00';
-              return DropdownMenuItem(
-                value: variant,
-                child: Text('$name · $unit · ₹$price', overflow: TextOverflow.ellipsis),
-              );
-            }).toList(),
-            onChanged: (value) => setDialogState(() => selected = value),
+          title: Text(product['name']?.toString() ?? 'Add product'),
+          content: SizedBox(
+            width: 380,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (variants.length > 1) ...[
+                    DropdownButtonFormField<Map<String, dynamic>>(
+                      value: selected,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Pack / variant', isDense: true),
+                      items: variants.map((variant) {
+                        final name = variant['variant_name'] ?? variant['unit_label'] ?? 'Variant';
+                        final unit = variant['unit_label'] ?? '';
+                        final variantPrice = (variant['price'] as num?)?.toStringAsFixed(2) ?? '0.00';
+                        return DropdownMenuItem(
+                          value: variant,
+                          child: Text('$name · $unit · ₹$variantPrice', overflow: TextOverflow.ellipsis),
+                        );
+                      }).toList(),
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setDialogState(() {
+                          selected = value;
+                          price = (value['price'] as num?)?.toDouble() ?? 0;
+                          priceController.text = price.toString();
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                  ] else ...[
+                    Text(
+                      '${selected?['variant_name'] ?? 'Variant'} · ${selected?['unit_label'] ?? ''}',
+                      style: const TextStyle(fontSize: 12, color: _muted),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: quantityController,
+                          decoration: const InputDecoration(labelText: 'Quantity', isDense: true, border: OutlineInputBorder()),
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          onChanged: (value) => setDialogState(() {
+                            quantity = double.tryParse(value) ?? 0;
+                          }),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: priceController,
+                          decoration: const InputDecoration(labelText: 'Unit price (₹)', isDense: true, border: OutlineInputBorder()),
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          onChanged: (value) => setDialogState(() {
+                            price = double.tryParse(value) ?? 0;
+                          }),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                    decoration: BoxDecoration(color: const Color(0xFFF4F8F4), borderRadius: BorderRadius.circular(9)),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text('Line total', style: TextStyle(fontWeight: FontWeight.w700, color: _ink)),
+                        Text(
+                          _money((quantity > 0 && quantity.isFinite ? quantity : 0) *
+                              (price >= 0 && price.isFinite ? price : 0)),
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: _green),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
             FilledButton(
-              onPressed: selected == null ? null : () => Navigator.pop(dialogContext, selected),
+              onPressed: selected == null || quantity <= 0 || !quantity.isFinite ||
+                  price < 0 || !price.isFinite || quantityController.text.trim().isEmpty ||
+                  priceController.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.pop(dialogContext, {
+                      'variant': selected,
+                      'quantity': quantity,
+                      'price': price,
+                    }),
               child: const Text('Add to bill'),
             ),
           ],
         ),
       ),
     );
-    if (result != null && mounted) _insertOrIncrementLine(product, variants, result);
+
+    quantityController.dispose();
+    priceController.dispose();
+    if (result != null && mounted) {
+      _insertOrIncrementLine(
+        product,
+        variants,
+        result['variant'] as Map<String, dynamic>,
+        result['quantity'] as double,
+        result['price'] as double,
+      );
+    }
   }
 
   void _insertOrIncrementLine(
     Map<String, dynamic> product,
     List<Map<String, dynamic>> variants,
     Map<String, dynamic> variant,
+    double quantity,
+    double price,
   ) {
     final variantId = variant['variant_id'].toString();
     final existing = _cart.where((line) => line.variantId == variantId);
     if (existing.isNotEmpty) {
-      existing.first.quantity += 1;
+      existing.first
+        ..quantity += quantity
+        ..priceController.text = price.toString();
       _refreshUi();
       return;
     }
-    _cart.add(_CartLine(product: product, variants: variants, selectedVariant: variant));
+    final line = _CartLine(product: product, variants: variants, selectedVariant: variant);
+    line
+      ..quantity = quantity
+      ..priceController.text = price.toString();
+    _cart.add(line);
     _refreshUi();
   }
 
@@ -341,7 +442,7 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
         borderRadius: BorderRadius.circular(12),
         onTap: adding ? null : () => _addProduct(product),
         child: Container(
-          padding: const EdgeInsets.fromLTRB(11, 11, 11, 5),
+          padding: const EdgeInsets.fromLTRB(9, 8, 9, 3),
           decoration: BoxDecoration(
             border: Border.all(color: _line),
             borderRadius: BorderRadius.circular(12),
@@ -533,9 +634,8 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
               ? const Center(child: Text('No matching products.'))
               : LayoutBuilder(builder: (context, constraints) {
                   final columns = constraints.maxWidth >= 1000 ? 5
-                    : constraints.maxWidth >= 720 ? 4
-                    : constraints.maxWidth >= 470 ? 3 : 2;
-                  final ratio = compact ? 1.12 : 1.08;
+                    : constraints.maxWidth >= 720 ? 4 : 3;
+                  final ratio = compact ? 1.28 : 1.24;
                   return GridView.builder(
                     padding: const EdgeInsets.only(bottom: 8),
                     itemCount: filtered.length,
