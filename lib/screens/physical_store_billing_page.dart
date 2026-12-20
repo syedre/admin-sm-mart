@@ -635,7 +635,8 @@ class _PhysicalStoreBillingPageState extends State<PhysicalStoreBillingPage> {
               : LayoutBuilder(builder: (context, constraints) {
                   final columns = constraints.maxWidth >= 1000 ? 5
                     : constraints.maxWidth >= 720 ? 4 : 3;
-                  final ratio = compact ? 1.28 : 1.24;
+                  final ratio = constraints.maxWidth >= 1000 ? 1.15
+                    : constraints.maxWidth >= 720 ? 1.05 : 0.92;
                   return GridView.builder(
                     padding: const EdgeInsets.only(bottom: 8),
                     itemCount: filtered.length,
